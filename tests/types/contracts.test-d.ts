@@ -34,7 +34,6 @@ import type {
 } from "#lib/github/shell.js";
 import type { ShellRole } from "#lib/github/shims.js";
 import type { bashTool, leaseExports } from "#lib/github/tools.js";
-import type { Ticket } from "#lib/intake/ticket.js";
 import type { FactoryAgent, FactoryModel, MODELS } from "#lib/models.js";
 import type { StationResult } from "#lib/stations/result.js";
 import type { Triage, TriageLane } from "#lib/triage/decisions.js";
@@ -350,45 +349,6 @@ describe("shell command contracts", () => {
       [placeholder: string, role: ShellRole]
     >();
     expectTypeOf<ReturnType<typeof leaseExports>>().toEqualTypeOf<string>();
-  });
-});
-
-describe("intake ticket contract", () => {
-  test("a ticket requires a string title and body", () => {
-    expectTypeOf<Ticket["title"]>().toEqualTypeOf<string>();
-    expectTypeOf<Ticket["body"]>().toEqualTypeOf<string>();
-    expectTypeOf<Exclude<keyof Ticket, OptionalKeys<Ticket>>>().toEqualTypeOf<
-      "title" | "body"
-    >();
-  });
-
-  test("a ticket's external id and callback URL are optional strings", () => {
-    expectTypeOf<Ticket["externalId"]>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<Ticket["callbackUrl"]>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<OptionalKeys<Ticket>>().toEqualTypeOf<
-      | "callbackUrl"
-      | "externalId"
-      | "labels"
-      | "priority"
-      | "requester"
-      | "source"
-    >();
-  });
-
-  test("a ticket has exactly these fields, and none that could name a principal", () => {
-    expectTypeOf<Ticket>().toEqualTypeOf<{
-      body: string;
-      callbackUrl?: string | undefined;
-      externalId?: string | undefined;
-      labels?: string[] | undefined;
-      priority?: "low" | "normal" | "high" | "urgent" | undefined;
-      requester?: string | undefined;
-      source?: string | undefined;
-      title: string;
-    }>();
-    expectTypeOf<
-      Extract<keyof Ticket, "auth" | "principalId" | "trusted" | "intakeIssue">
-    >().toBeNever();
   });
 });
 

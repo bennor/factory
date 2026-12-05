@@ -21,11 +21,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     env: {
-      FACTORY_INTAKE_TOKEN: "test-intake-token-0123456789abcdef",
       FACTORY_REPO: "acme/widgets",
       FACTORY_SANDBOX_EGRESS: "open",
       GITHUB_CONNECTOR: "github/test-agent",
-      LINEAR_CONNECTOR: "linear/test-agent",
     },
     environment: "node",
     include: ["tests/**/*.test.ts"],

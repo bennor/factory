@@ -2,12 +2,7 @@ import { githubChannel } from "eve/channels/github";
 import { resolveBotName } from "../lib/github/bot-name.js";
 import { checkoutForTurn, isCheckoutSandbox } from "../lib/github/checkout.js";
 import { githubCredentials } from "../lib/github/credentials.js";
-import {
-  onCheckSuite,
-  onComment,
-  onIssue,
-  onPullRequest,
-} from "../lib/github/hooks.js";
+import { onCheckSuite, onComment, onIssue } from "../lib/github/hooks.js";
 import { mintChannelToken } from "../lib/github/lease.js";
 
 /**
@@ -118,5 +113,4 @@ export default githubChannel({
   onCheckSuite,
   onComment,
   onIssue,
-  onPullRequest,
 });

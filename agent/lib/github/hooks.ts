@@ -5,15 +5,9 @@ import {
   type GitHubInboundContext,
   type GitHubInboundResult,
   type GitHubIssueEvent,
-  type GitHubPullRequestEvent,
 } from "eve/channels/github";
 import { FACTORY_BRANCH_PREFIX, FACTORY_LABEL } from "../constants.js";
-import {
-  stampAutonomous,
-  stampIssueIntake,
-  stampSummary,
-  stampTrusted,
-} from "../trust.js";
+import { stampAutonomous, stampIssueIntake, stampTrusted } from "../trust.js";
 import { mentionPattern, resolveBotName } from "./bot-name.js";
 
 /**
@@ -147,18 +141,6 @@ export const CI_FIX_TASK = [
 ].join("\n\n");
 
 /**
- * Task injected into the session dispatched when a pull request opens. The
- * PR's metadata and changed-file patches are already in the session's context
- * when this runs; the repo itself is checked out into the sandbox.
- */
-export const PR_SUMMARY_TASK = [
-  "A pull request was just opened. Write one comment that helps reviewers get oriented, and make it your reply: it is posted on the pull request for you. This run can read the pull request and comment on it, and nothing else, so don't triage it, label it, or start any station.",
-  "Open with a short paragraph saying what the PR does and why, grounded in its title, description, and diff. Never guess at intent the diff doesn't show.",
-  "Then add a markdown table breaking down the changed files: the file path, the kind of change (added, modified, removed, renamed), and what changed in one short phrase. For a very large PR, list the files that carry the substance and roll the rest into a final count row.",
-  "Close with one line pointing reviewers at where to start. This comment is a summary, not a review: don't approve, request changes, or ask the author for anything.",
-].join("\n\n");
-
-/**
  * Red CI on one of the factory's own pull requests: dispatches an unattended
  * fix run, anchored to that pull request. Suites on branches people pushed
  * never dispatch.
@@ -191,8 +173,9 @@ export const onCheckSuite = (
 };
 
 /**
- * A mention of the factory: dispatches an attended, trusted run, but only
- * for commenters the repository trusts (owner, member, collaborator).
+ * A mention of the factory on a non-PR issue thread: dispatches an attended,
+ * trusted run only for commenters the repository trusts (owner, member,
+ * collaborator). Comments on pull requests are ignored.
  *
  * @returns The run to start, or null to acknowledge the event without one.
  */
@@ -200,8 +183,12 @@ export const onComment = async (
   ctx: GitHubInboundContext,
   comment: GitHubComment
 ): Promise<GitHubInboundResult> => {
-  // A resolution failure means the mention can't be matched; acknowledge
-  // without dispatching and let the next event retry.
+  if (
+    ctx.conversation.kind !== "issue" ||
+    ctx.conversation.pullRequestNumber !== null
+  ) {
+    return null;
+  }
   const botName = await resolveBotName().catch(() => null);
   if (botName === null) {
     return null;
@@ -242,30 +229,3 @@ export const onIssue = async (
     context: [FACTORY_INTAKE_TASK],
   };
 };
-
-/**
- * A pull request opened by a person: dispatches a summary-only run. Bot-opened
- * pull requests, the factory's own included, are skipped.
- *
- * @remarks
- * Deliberately not gated on who opened it: orienting reviewers on an outside
- * contributor's pull request is the point. That makes the pull request's
- * text the least trustworthy input the factory reads, so the run it starts
- * is the narrowest one there is (`stampSummary`): it can read and comment
- * on that pull request, and nothing else, whatever the text says.
- *
- * @returns The run to start, or null to acknowledge the event without one.
- */
-export const onPullRequest = (
-  ctx: GitHubInboundContext,
-  pullRequest: GitHubPullRequestEvent
-): GitHubInboundResult =>
-  pullRequest.action === "opened" && ctx.sender.type !== "Bot"
-    ? {
-        auth: stampSummary(
-          defaultGitHubAuth(ctx),
-          pullRequest.pullRequestNumber
-        ),
-        context: [PR_SUMMARY_TASK],
-      }
-    : null;

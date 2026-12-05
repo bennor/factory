@@ -1,5 +1,3 @@
-import { connect } from "@vercel/connect/eve";
-
 /**
  * Reads a required environment variable, so misconfiguration fails fast
  * instead of surfacing mid-request.
@@ -77,26 +75,3 @@ export const FACTORY_LABEL = process.env.FACTORY_LABEL ?? "factory";
  */
 export const FACTORY_BRANCH_PREFIX =
   process.env.FACTORY_BRANCH_PREFIX ?? "factory/";
-
-/**
- * Shared Linear authorization via Vercel Connect: the single source of truth
- * for the Linear connector, so the Linear MCP connection and any tool
- * calling the GraphQL API directly share one Linear installation and one set
- * of scopes.
- *
- * @remarks
- * - App-scoped (`principalType: "app"`), so no per-user consent flow is
- *   required; tokens are minted for the installation itself.
- * - Tokens are requested per call via `ctx.getToken(linearAuth)`, cached per
- *   step by eve, and never exposed to the model.
- * - The connector UID comes from the `LINEAR_CONNECTOR` environment variable
- *   (e.g. `linear/foreman-agent`); the module throws at load time if it
- *   is not set.
- */
-export const linearAuth = connect({
-  connector: requireEnv("LINEAR_CONNECTOR", "linear/foreman-agent"),
-  principalType: "app",
-  tokenParams: {
-    scopes: ["read", "write", "issues:create", "comments:create"],
-  },
-});

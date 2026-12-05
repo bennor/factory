@@ -28,7 +28,6 @@ export const DISCOVERY_ENVIRONMENT: Readonly<Record<string, string>> = {
   EVE_TELEMETRY_DISABLED: "1",
   FACTORY_REPO: "acme/widgets",
   GITHUB_CONNECTOR: "github/foreman-agent",
-  LINEAR_CONNECTOR: "linear/foreman-agent",
 };
 
 export interface DiscoveredRoute {

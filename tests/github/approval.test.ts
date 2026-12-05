@@ -4,11 +4,9 @@ import {
   factoryBrainPolicy,
   GH_ONLY,
   ghEffectDecision,
-  labelDecision,
   MAX_GH_STEPS,
   shellAvailable,
   shellDecision,
-  stationPolicy,
 } from "#lib/github/approval.js";
 import { type GhEffect, parseGh } from "#lib/github/cli.js";
 import {
@@ -38,11 +36,7 @@ const CALLER_CLASSES = Object.keys(CALLERS) as CallerClass[];
  * and the summary-only run. Nobody can answer for them, so nothing they ask
  * for ever waits for approval: it runs or it is denied.
  */
-const UNATTENDED = [
-  "autonomous",
-  "ticket",
-  "summary",
-] as const satisfies readonly CallerClass[];
+const UNATTENDED = ["autonomous"] as const satisfies readonly CallerClass[];
 
 /**
  * What the orchestrator gets back for anything but `gh`, whoever is asking:
@@ -124,8 +118,6 @@ const MATRIX: readonly [
       anonymous: RUN,
       autonomous: RUN,
       schedule: RUN,
-      summary: RUN,
-      ticket: RUN,
       trusted: RUN,
       untrusted: RUN,
     },
@@ -137,8 +129,6 @@ const MATRIX: readonly [
       anonymous: RUN,
       autonomous: RUN,
       schedule: RUN,
-      summary: RUN,
-      ticket: RUN,
       trusted: RUN,
       untrusted: RUN,
     },
@@ -150,8 +140,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: RUN,
       schedule: RUN,
-      summary: DENY,
-      ticket: RUN,
       trusted: RUN,
       untrusted: ASK,
     },
@@ -163,8 +151,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: RUN,
       schedule: RUN,
-      summary: RUN,
-      ticket: DENY,
       trusted: RUN,
       untrusted: ASK,
     },
@@ -176,8 +162,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: DENY,
       schedule: RUN,
-      summary: DENY,
-      ticket: DENY,
       trusted: RUN,
       untrusted: ASK,
     },
@@ -189,8 +173,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: DENY,
       schedule: RUN,
-      summary: DENY,
-      ticket: DENY,
       trusted: RUN,
       untrusted: ASK,
     },
@@ -202,8 +184,6 @@ const MATRIX: readonly [
       anonymous: RUN,
       autonomous: RUN,
       schedule: RUN,
-      summary: DENY,
-      ticket: RUN,
       trusted: RUN,
       untrusted: RUN,
     },
@@ -215,8 +195,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: DENY,
       schedule: RUN,
-      summary: DENY,
-      ticket: DENY,
       trusted: RUN,
       untrusted: ASK,
     },
@@ -228,8 +206,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: RUN,
       schedule: RUN,
-      summary: DENY,
-      ticket: DENY,
       trusted: RUN,
       untrusted: ASK,
     },
@@ -251,8 +227,6 @@ const MATRIX: readonly [
       anonymous: RUN,
       autonomous: RUN,
       schedule: RUN,
-      summary: DENY,
-      ticket: RUN,
       trusted: RUN,
       untrusted: RUN,
     },
@@ -276,8 +250,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: DENY,
       schedule: RUN,
-      summary: DENY,
-      ticket: DENY,
       trusted: RUN,
       untrusted: ASK,
     },
@@ -289,8 +261,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: DENY,
       schedule: RUN,
-      summary: DENY,
-      ticket: DENY,
       trusted: RUN,
       untrusted: ASK,
     },
@@ -302,8 +272,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: DENY,
       schedule: RUN,
-      summary: DENY,
-      ticket: DENY,
       trusted: RUN,
       untrusted: ASK,
     },
@@ -315,8 +283,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: DENY,
       schedule: ASK,
-      summary: DENY,
-      ticket: DENY,
       trusted: ASK,
       untrusted: ASK,
     },
@@ -328,8 +294,6 @@ const MATRIX: readonly [
       anonymous: ASK,
       autonomous: DENY,
       schedule: ASK,
-      summary: DENY,
-      ticket: DENY,
       trusted: ASK,
       untrusted: ASK,
     },
@@ -341,8 +305,6 @@ const MATRIX: readonly [
       anonymous: DENY,
       autonomous: DENY,
       schedule: DENY,
-      summary: DENY,
-      ticket: DENY,
       trusted: DENY,
       untrusted: DENY,
     },
@@ -354,8 +316,6 @@ const MATRIX: readonly [
       anonymous: DENY,
       autonomous: DENY,
       schedule: DENY,
-      summary: DENY,
-      ticket: DENY,
       trusted: DENY,
       untrusted: DENY,
     },
@@ -367,8 +327,6 @@ const MATRIX: readonly [
       anonymous: DENY,
       autonomous: DENY,
       schedule: DENY,
-      summary: DENY,
-      ticket: DENY,
       trusted: DENY,
       untrusted: DENY,
     },
@@ -431,9 +389,6 @@ describe("the orchestrator's gh commands: the authorization matrix", () => {
     expect(
       reasonOf(decide("autonomous", "issue", "comment", "13", "--body", "x"))
     ).toContain("#12");
-    expect(
-      reasonOf(decide("ticket", "issue", "comment", "13", "--body", "x"))
-    ).toMatch(/no thread to comment on/);
     expect(reasonOf(decide("trusted", "pr", "merge", "34"))).toMatch(
       /not available to the factory/
     );
@@ -558,8 +513,6 @@ const EFFECTS: {
         anonymous: ASK,
         autonomous: RUN,
         schedule: RUN,
-        summary: RUN,
-        ticket: DENY,
         trusted: RUN,
         untrusted: ASK,
       },
@@ -571,8 +524,6 @@ const EFFECTS: {
         anonymous: ASK,
         autonomous: DENY,
         schedule: RUN,
-        summary: DENY,
-        ticket: DENY,
         trusted: RUN,
         untrusted: ASK,
       },
@@ -584,8 +535,6 @@ const EFFECTS: {
         anonymous: ASK,
         autonomous: DENY,
         schedule: RUN,
-        summary: DENY,
-        ticket: DENY,
         trusted: RUN,
         untrusted: ASK,
       },
@@ -599,8 +548,6 @@ const EFFECTS: {
         anonymous: RUN,
         autonomous: RUN,
         schedule: RUN,
-        summary: DENY,
-        ticket: RUN,
         trusted: RUN,
         untrusted: RUN,
       },
@@ -614,8 +561,6 @@ const EFFECTS: {
         anonymous: DENY,
         autonomous: DENY,
         schedule: DENY,
-        summary: DENY,
-        ticket: DENY,
         trusted: DENY,
         untrusted: DENY,
       },
@@ -629,8 +574,6 @@ const EFFECTS: {
         anonymous: ASK,
         autonomous: RUN,
         schedule: RUN,
-        summary: DENY,
-        ticket: RUN,
         trusted: RUN,
         untrusted: ASK,
       },
@@ -644,8 +587,6 @@ const EFFECTS: {
         anonymous: RUN,
         autonomous: RUN,
         schedule: RUN,
-        summary: RUN,
-        ticket: RUN,
         trusted: RUN,
         untrusted: RUN,
       },
@@ -659,8 +600,6 @@ const EFFECTS: {
         anonymous: ASK,
         autonomous: DENY,
         schedule: ASK,
-        summary: DENY,
-        ticket: DENY,
         trusted: ASK,
         untrusted: ASK,
       },
@@ -674,8 +613,6 @@ const EFFECTS: {
         anonymous: RUN,
         autonomous: RUN,
         schedule: RUN,
-        summary: DENY,
-        ticket: RUN,
         trusted: RUN,
         untrusted: RUN,
       },
@@ -687,8 +624,6 @@ const EFFECTS: {
         anonymous: ASK,
         autonomous: RUN,
         schedule: RUN,
-        summary: DENY,
-        ticket: DENY,
         trusted: RUN,
         untrusted: ASK,
       },
@@ -700,8 +635,6 @@ const EFFECTS: {
         anonymous: ASK,
         autonomous: DENY,
         schedule: RUN,
-        summary: DENY,
-        ticket: DENY,
         trusted: RUN,
         untrusted: ASK,
       },
@@ -715,8 +648,6 @@ const EFFECTS: {
         anonymous: ASK,
         autonomous: DENY,
         schedule: RUN,
-        summary: DENY,
-        ticket: DENY,
         trusted: RUN,
         untrusted: ASK,
       },
@@ -1285,7 +1216,6 @@ describe("--body-file is decided like --body, except where a person would have t
       "autonomous",
       "gh issue comment 12",
     ],
-    ["a summary on its own pull request", "summary", "gh pr comment 12"],
     [
       "a draft pull request from anyone at all",
       "anonymous",
@@ -1609,8 +1539,6 @@ describe("factoryBrainPolicy", () => {
     ["untrusted", ASK],
     ["anonymous", ASK],
     ["autonomous", DENY],
-    ["ticket", DENY],
-    ["summary", DENY],
   ])("%s: %s", (caller, expected) => {
     expect(
       verdict(
@@ -1632,7 +1560,6 @@ describe("a decision is about the caller of this turn, not the caller who starte
   test.each<[CallerClass, CallerClass, string]>([
     ["trusted", "untrusted", ASK],
     ["trusted", "autonomous", DENY],
-    ["trusted", "summary", DENY],
     ["untrusted", "trusted", RUN],
     ["autonomous", "trusted", RUN],
   ])(
@@ -1663,20 +1590,6 @@ describe("a decision is about the caller of this turn, not the caller who starte
       ).toBe(expected);
     }
   );
-
-  test.each<[CallerClass, CallerClass, string]>([
-    ["trusted", "summary", DENY],
-    ["summary", "trusted", RUN],
-  ])(
-    "a station, started by %s and continued by %s: starting it is %s",
-    (startedBy, turnOf, expected) => {
-      expect(
-        verdict(
-          stationPolicy(continuedSession(startedBy, turnOf, { message: "go" }))
-        )
-      ).toBe(expected);
-    }
-  );
 });
 
 describe("the matrix covers every effect the parser can produce", () => {
@@ -1702,80 +1615,5 @@ describe("the matrix covers every effect the parser can produce", () => {
     // The same kinds the effect table is typed to hold, so a new kind
     // needs a matrix row as well as a row there.
     expect([...seen].sort()).toEqual(Object.keys(EFFECTS).sort());
-  });
-});
-
-describe("a summary-only run", () => {
-  test("may read anything in the repository and comment on its own pull request, by number only", () => {
-    expect(
-      verdict(
-        decide("summary", "pr", "view", "12", "--json", "title,body,files")
-      )
-    ).toBe(RUN);
-    expect(verdict(decide("summary", "pr", "diff", "12"))).toBe(RUN);
-    expect(
-      verdict(decide("summary", "pr", "comment", "12", "--body", "Summary"))
-    ).toBe(RUN);
-    expect(
-      verdict(decide("summary", "issue", "comment", "12", "--body", "Summary"))
-    ).toBe(RUN);
-    expect(
-      verdict(
-        decide("summary", "pr", "comment", "factory/x", "--body", "Summary")
-      )
-    ).toBe(DENY);
-  });
-
-  test("is denied the things an ordinary unattended run may do", () => {
-    for (const args of [
-      ["issue", "edit", "12", "--add-label", "bug"],
-      ["issue", "close", "12"],
-      ["issue", "reopen", "40"],
-      [
-        "pr",
-        "create",
-        "--draft",
-        "--head",
-        "factory/x",
-        "--title",
-        "T",
-        "--body",
-        "B",
-      ],
-    ]) {
-      expect(verdict(decide("autonomous", ...args))).toBe(RUN);
-      const status = decide("summary", ...args);
-      expect(verdict(status)).toBe(DENY);
-      expect(reasonOf(status)).toMatch(/only reads the pull request/);
-    }
-  });
-
-  test("cannot start a station; every other caller can", () => {
-    for (const [caller, auth] of Object.entries(CALLERS)) {
-      expect(
-        verdict(stationPolicy(approvalContext(auth, { message: "build it" })))
-      ).toBe(caller === "summary" ? DENY : RUN);
-    }
-  });
-
-  test("cannot have triage apply labels", () => {
-    expect(verdict(labelDecision(CALLERS.summary))).toBe(DENY);
-    expect(verdict(labelDecision(CALLERS.autonomous))).toBe(RUN);
-  });
-
-  test("a scope attribute on a principal that is not the unattended one grants and removes nothing", () => {
-    const forged = {
-      ...CALLERS.trusted,
-      attributes: { ...CALLERS.trusted.attributes, factoryScope: "summary" },
-    };
-    expect(
-      verdict(
-        bashPolicy("orchestrator")(
-          approvalContext(forged, {
-            command: "gh issue edit 1 --add-label bug",
-          })
-        )
-      )
-    ).toBe(RUN);
   });
 });

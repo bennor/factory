@@ -2,19 +2,12 @@ import type { SessionAuthContext } from "eve/context";
 import { describe, expect, test } from "vitest";
 import {
   AUTONOMOUS_PRINCIPAL,
-  autonomousForTicket,
-  INTAKE_CALLER_ATTRIBUTE,
   INTAKE_ISSUE_ATTRIBUTE,
-  INTAKE_TICKET_ATTRIBUTE,
   intakeIssueNumber,
   isAutonomous,
   isScheduleAppAuth,
-  isSummaryOnly,
   isTrusted,
-  SCOPE_ATTRIBUTE,
-  SUMMARY_SCOPE,
   stampAutonomous,
-  stampSummary,
   stampTrusted,
   TRUSTED_ATTRIBUTE,
 } from "#lib/trust.js";
@@ -38,8 +31,6 @@ const SCHEDULE_APP: SessionAuthContext = {
   principalId: "eve:app",
   principalType: "runtime",
 };
-
-const TICKET_ID = "0123456789abcdef0123456789abcdef";
 
 describe("AUTONOMOUS_PRINCIPAL", () => {
   test("cannot collide with a real GitHub actor, whose principal is numeric", () => {
@@ -131,150 +122,6 @@ describe("stampAutonomous", () => {
   });
 });
 
-describe("stampSummary", () => {
-  test("is the unattended principal for that pull request, marked summary-only", () => {
-    const auth = githubUser({ login: "octocat", teams: ["core"] });
-
-    expect(stampSummary(auth, 57)).toEqual({
-      ...auth,
-      attributes: {
-        ...auth.attributes,
-        [INTAKE_ISSUE_ATTRIBUTE]: "57",
-        [SCOPE_ATTRIBUTE]: SUMMARY_SCOPE,
-      },
-      principalId: AUTONOMOUS_PRINCIPAL,
-      principalType: "service",
-    });
-  });
-
-  test("is recognized as summary-only, as unattended, and as scoped to its pull request", () => {
-    const stamped = stampSummary(githubUser(), 57);
-
-    expect(isSummaryOnly(stamped)).toBe(true);
-    expect(isAutonomous(stamped)).toBe(true);
-    expect(intakeIssueNumber(stamped)).toBe(57);
-  });
-
-  test("does not grant trust to whoever opened the pull request", () => {
-    expect(isTrusted(stampSummary(githubUser(), 57))).toBe(false);
-  });
-
-  test("does not mutate the auth it was given", () => {
-    const auth = githubUser();
-    const stamped = stampSummary(auth, 57);
-
-    expect(stamped).not.toBe(auth);
-    expect(stamped.attributes).not.toBe(auth.attributes);
-    expect(auth).toEqual(githubUser());
-    expect(isSummaryOnly(auth)).toBe(false);
-  });
-});
-
-describe("isSummaryOnly", () => {
-  test("is false for no auth", () => {
-    expect(isSummaryOnly(null)).toBe(false);
-  });
-
-  test.each([
-    ["an ordinary unattended run", stampAutonomous(githubUser(), 57)],
-    ["an intake ticket run", autonomousForTicket(TICKET_ID, "intake:token")],
-    [
-      "a user who put the scope in an attribute",
-      githubUser({ [SCOPE_ATTRIBUTE]: SUMMARY_SCOPE }),
-    ],
-    [
-      "a trusted user who did the same",
-      stampTrusted(githubUser({ [SCOPE_ATTRIBUTE]: SUMMARY_SCOPE })),
-    ],
-    [
-      "the schedule app with the scope",
-      { ...SCHEDULE_APP, attributes: { [SCOPE_ATTRIBUTE]: SUMMARY_SCOPE } },
-    ],
-    [
-      "an unattended run with a differently cased scope",
-      stampAutonomous(githubUser({ [SCOPE_ATTRIBUTE]: "Summary" }), 57),
-    ],
-    [
-      "an unattended run with the scope in a list",
-      stampAutonomous(githubUser({ [SCOPE_ATTRIBUTE]: [SUMMARY_SCOPE] }), 57),
-    ],
-    [
-      "an unattended run with the scope under another key",
-      stampAutonomous(githubUser({ scope: SUMMARY_SCOPE }), 57),
-    ],
-  ])("is false for %s", (_case, auth) => {
-    expect(isSummaryOnly(auth)).toBe(false);
-  });
-
-  test("is true for an unattended run that carries the scope", () => {
-    expect(
-      isSummaryOnly(
-        stampAutonomous(githubUser({ [SCOPE_ATTRIBUTE]: SUMMARY_SCOPE }), 57)
-      )
-    ).toBe(true);
-  });
-});
-
-describe("autonomousForTicket", () => {
-  const auth = autonomousForTicket(TICKET_ID, "intake:shared-token");
-
-  test("is the unattended service principal, authenticated by intake", () => {
-    expect(auth.principalId).toBe(AUTONOMOUS_PRINCIPAL);
-    expect(auth.principalType).toBe("service");
-    expect(auth.authenticator).toBe("intake");
-    expect(isAutonomous(auth)).toBe(true);
-  });
-
-  test("records the ticket and the verified caller, and nothing else", () => {
-    expect(auth).toEqual({
-      attributes: {
-        [INTAKE_CALLER_ATTRIBUTE]: "intake:shared-token",
-        [INTAKE_TICKET_ATTRIBUTE]: TICKET_ID,
-      },
-      authenticator: "intake",
-      principalId: AUTONOMOUS_PRINCIPAL,
-      principalType: "service",
-    });
-  });
-
-  test("is untrusted", () => {
-    expect(auth.attributes).not.toHaveProperty(TRUSTED_ATTRIBUTE);
-    expect(isTrusted(auth)).toBe(false);
-  });
-
-  test("has no intake issue, so no thread to comment on", () => {
-    expect(auth.attributes).not.toHaveProperty(INTAKE_ISSUE_ATTRIBUTE);
-    expect(intakeIssueNumber(auth)).toBeNull();
-  });
-
-  test("is not the schedule app principal", () => {
-    expect(isScheduleAppAuth(auth)).toBe(false);
-  });
-
-  test("stays untrusted and issue-less whatever the ticket id and caller say", () => {
-    const hostile = autonomousForTicket(
-      INTAKE_ISSUE_ATTRIBUTE,
-      TRUSTED_ATTRIBUTE
-    );
-    const numeric = autonomousForTicket("12", "true");
-
-    for (const candidate of [hostile, numeric]) {
-      expect(isTrusted(candidate)).toBe(false);
-      expect(intakeIssueNumber(candidate)).toBeNull();
-      expect(candidate.principalId).toBe(AUTONOMOUS_PRINCIPAL);
-    }
-  });
-
-  test("builds a fresh object for every ticket", () => {
-    const first = autonomousForTicket(TICKET_ID, "intake:shared-token");
-    const second = autonomousForTicket(TICKET_ID, "intake:shared-token");
-
-    expect(first).toEqual(second);
-    expect(first).not.toBe(second);
-    expect(first.attributes).not.toBe(second.attributes);
-  });
-});
-
 describe("intakeIssueNumber", () => {
   const autonomousWith = (
     value: string | readonly string[] | undefined
@@ -340,11 +187,8 @@ describe("isAutonomous", () => {
     expect(isAutonomous(null)).toBe(false);
   });
 
-  test("is true for the unattended principal, whoever authenticated it", () => {
+  test("is true for the unattended principal", () => {
     expect(isAutonomous(stampAutonomous(githubUser(), 1))).toBe(true);
-    expect(
-      isAutonomous(autonomousForTicket(TICKET_ID, "intake:shared-token"))
-    ).toBe(true);
   });
 
   test.each([

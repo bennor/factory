@@ -4,7 +4,6 @@ import {
   intakeIssueNumber,
   isAutonomous,
   isScheduleAppAuth,
-  isSummaryOnly,
   isTrusted,
 } from "../trust.js";
 import { type GhEffect, parseGh } from "./cli.js";
@@ -45,12 +44,9 @@ type Auth = SessionAuthContext | null;
 
 const denied = (reason: string): ApprovalStatus => ({ reason, type: "denied" });
 
-const SUMMARY_ONLY =
-  "This run only reads the pull request and posts its summary on that pull request.";
-
 /**
  * Policy for routine, reversible repository writes: creating an issue,
- * editing one, assigning people, commenting on a pull request.
+ * editing one, assigning people, commenting on an issue.
  */
 export function writeDecision(auth: Auth): ApprovalStatus {
   if (isAutonomous(auth)) {
@@ -97,9 +93,6 @@ export function commentDecision(
  * routine-write policy.
  */
 export function labelDecision(auth: Auth): ApprovalStatus {
-  if (isSummaryOnly(auth)) {
-    return denied(SUMMARY_ONLY);
-  }
   return isAutonomous(auth) ? "not-applicable" : writeDecision(auth);
 }
 
@@ -118,54 +111,17 @@ export function shipDecision(auth: Auth): ApprovalStatus {
 }
 
 /**
- * What a summary-only run may do: read, and comment on the pull request it
- * was dispatched for.
- */
-function summaryDecision(effect: GhEffect, auth: Auth): ApprovalStatus {
-  if (effect.kind === "read") {
-    return "not-applicable";
-  }
-  if (effect.kind === "forbidden") {
-    return denied(effect.reason);
-  }
-  return effect.kind === "comment" &&
-    effect.thread !== null &&
-    effect.thread === intakeIssueNumber(auth)
-    ? "not-applicable"
-    : denied(SUMMARY_ONLY);
-}
-
-/**
  * Approval policy for the tools that start a station.
- *
- * @remarks
- * A station run costs real work and, for the implementer, ends in a pushed
- * branch, so the one caller class with no business building anything is
- * denied here: a summary-only run. Everyone else is unaffected; what their
- * run may go on to do with the result is still decided call by call.
  */
-export function stationPolicy(ctx: ApprovalContext): ApprovalStatus {
-  return isSummaryOnly(ctx.session.auth.current)
-    ? denied(SUMMARY_ONLY)
-    : "not-applicable";
+export function stationPolicy(_ctx: ApprovalContext): ApprovalStatus {
+  return "not-applicable";
 }
 
 /**
  * Maps the effect of a `gh` invocation and the caller's trust class to an
  * approval outcome.
- *
- * @remarks
- * - A summary-only run is held to `summaryDecision` instead.
- * - Otherwise reads, closing or reopening an issue (reversible triage), and
- *   opening a draft pull request (it cannot merge) run for every caller.
- * - A close or reopen that also posts a comment is held to the comment
- *   policy, so neither the approval a comment needs nor an unattended run's
- *   comment scope can be sidestepped through `--comment`.
  */
 export function ghEffectDecision(effect: GhEffect, auth: Auth): ApprovalStatus {
-  if (isSummaryOnly(auth)) {
-    return summaryDecision(effect, auth);
-  }
   switch (effect.kind) {
     case "read":
     case "draft-pr":

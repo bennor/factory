@@ -1,10 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  autonomousForTicket,
-  stampAutonomous,
-  stampIssueIntake,
-  stampTrusted,
-} from "#lib/trust.js";
+import { stampAutonomous, stampIssueIntake, stampTrusted } from "#lib/trust.js";
 import { CALLERS } from "../helpers.js";
 
 /**
@@ -112,20 +107,6 @@ describe("the pre-triage instruction", () => {
     await resolve(second.ctx);
     expect(pretriage).toHaveBeenCalledTimes(2);
     expect(second.keys).toEqual([["pretriage", "turn_2"]]);
-  });
-
-  test("an intake ticket is triaged from the message the turn opened with", async () => {
-    const auth = autonomousForTicket("a".repeat(32), "intake:shared-token");
-    const { ctx } = context(auth, { message: "# Export times out\n\nBody" });
-    expect(await resolve(ctx)).toMatchObject({
-      content: "Triage has already run.",
-      role: "user",
-    });
-    expect(pretriage.mock.calls[0]?.[0]).toEqual({
-      body: "Body",
-      kind: "ticket",
-      title: "Export times out",
-    });
   });
 
   test.each([

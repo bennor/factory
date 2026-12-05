@@ -70,7 +70,7 @@ describe("the factory brain slot", () => {
   test("is scoped to the repository, the same for every caller", () => {
     const brain = factoryBrain({ backend: inMemory(), writable: true });
     const callers = Object.values(CALLERS);
-    expect(callers.length).toBeGreaterThan(5);
+    expect(callers.length).toBeGreaterThanOrEqual(5);
     for (const caller of callers) {
       expect(scopeOf(brain, caller)).toBe("acme/widgets");
     }
@@ -123,7 +123,7 @@ describe("the factory brain slot", () => {
       "pnpm test needs DATABASE_URL"
     );
     const station = factoryBrain({ backend, writable: false }).provider;
-    expect(await recall(station, CALLERS.ticket)).toContain(
+    expect(await recall(station, CALLERS.autonomous)).toContain(
       "pnpm test needs DATABASE_URL"
     );
   });
@@ -181,16 +181,13 @@ describe("the factory brain slot", () => {
 });
 
 describe("who can write the brain", () => {
-  test.each(["autonomous", "ticket", "summary"] as const)(
-    "%s: an unattended run gets no memory tools at all",
-    async (caller) => {
-      const { provider } = factoryBrain({
-        backend: inMemory(),
-        writable: true,
-      });
-      expect(await toolsFor(provider, CALLERS[caller])).toBeNull();
-    }
-  );
+  test("autonomous: an unattended run gets no memory tools at all", async () => {
+    const { provider } = factoryBrain({
+      backend: inMemory(),
+      writable: true,
+    });
+    expect(await toolsFor(provider, CALLERS.autonomous)).toBeNull();
+  });
 
   test.each<[CallerClass, string]>([
     ["trusted", "not-applicable"],
@@ -284,13 +281,7 @@ describe("userScope: who has preferences", () => {
     );
   });
 
-  test.each([
-    "autonomous",
-    "ticket",
-    "summary",
-    "schedule",
-    "anonymous",
-  ] as const)(
+  test.each(["autonomous", "schedule", "anonymous"] as const)(
     "%s: no preferences, so nothing to read and nothing to write",
     (caller) => {
       expect(scope(CALLERS[caller])).toBeNull();

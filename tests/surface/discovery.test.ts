@@ -175,26 +175,10 @@ describe("routes", () => {
       .map((route) => `${route.method} ${route.urlPath}`)
       .sort();
 
-  test("the intake API serves ticket submission and status", () => {
-    expect(routesOf("intake")).toEqual([
-      "GET /intake/v1/tickets/:ticketId",
-      "POST /intake/v1/tickets",
-    ]);
-  });
-
-  test("the GitHub and Linear webhooks are still served", () => {
+  test("the GitHub webhook is served and Linear and intake are removed", () => {
     expect(routesOf("github")).toEqual(["POST /eve/v1/github"]);
-    expect(routesOf("linear")).toEqual(["POST /eve/v1/linear"]);
-  });
-
-  test("no custom route sits under eve's own prefix", () => {
-    const custom = discovery.channels.filter(
-      (entry) => entry.name === "intake"
-    );
-    expect(custom).toHaveLength(2);
-    for (const route of custom) {
-      expect(route.urlPath.startsWith("/eve/")).toBe(false);
-    }
+    expect(routesOf("linear")).toEqual([]);
+    expect(routesOf("intake")).toEqual([]);
   });
 });
 
@@ -281,7 +265,7 @@ describe("discover: reading a report", () => {
 
   test("it runs eve info --json in the project, with placeholders only for what the environment lacks", async () => {
     report({ status: "ready" });
-    vi.stubEnv("LINEAR_CONNECTOR", undefined);
+    vi.stubEnv("FACTORY_REPO", undefined);
     const engine = await load();
     engine.discover();
     vi.unstubAllEnvs();
@@ -297,7 +281,7 @@ describe("discover: reading a report", () => {
     expect(options.cwd).toBe(engine.PROJECT_ROOT);
     // Set by the suite, so kept; unset above, so filled in.
     expect(options.env.GITHUB_CONNECTOR).toBe("github/test-agent");
-    expect(options.env.LINEAR_CONNECTOR).toBe("linear/foreman-agent");
+    expect(options.env.FACTORY_REPO).toBe("acme/widgets");
   });
 
   test("tools, stations, and memory slots are read from the report and its compiled manifest, sorted", async () => {

@@ -1,22 +1,14 @@
 import { Experimental_DecisionMockModelV4 as DecisionMockModel } from "ai/test";
 import { decide } from "eve/ai";
 import { describe, expect, test } from "vitest";
-import { renderTicket } from "#lib/intake/ticket.js";
 import type { GhRunner } from "#lib/triage/github.js";
 import {
   PRETRIAGE_TIMEOUT_MS,
-  parseTicketMessage,
   pretriage,
   pretriageTarget,
 } from "#lib/triage/pretriage.js";
 import { isOffered, VERDICT_LABELS } from "#lib/triage/run.js";
-import {
-  autonomousForTicket,
-  stampAutonomous,
-  stampIssueIntake,
-  stampSummary,
-  stampTrusted,
-} from "#lib/trust.js";
+import { stampAutonomous, stampIssueIntake, stampTrusted } from "#lib/trust.js";
 import { CALLERS } from "../helpers.js";
 
 /**
@@ -133,15 +125,6 @@ const harness = (
   };
 };
 
-const TICKET = {
-  body: "Exports larger than 10 MB time out.\n# Not a title",
-  externalId: "T-1",
-  labels: ["urgent"],
-  priority: "high" as const,
-  requester: "ops@example.test",
-  title: "Export times out",
-};
-
 describe("pretriageTarget: which runs are triaged before the first turn", () => {
   test("an issue a maintainer labeled is, by its number", () => {
     expect(pretriageTarget(stampIssueIntake(person, 12), "anything")).toEqual({
@@ -150,41 +133,15 @@ describe("pretriageTarget: which runs are triaged before the first turn", () => 
     });
   });
 
-  test("an intake ticket is, by the title and text the channel sent", () => {
-    const auth = autonomousForTicket("a".repeat(32), "intake:shared-token");
-    expect(pretriageTarget(auth, renderTicket(TICKET))).toEqual({
-      body: [
-        "External id: T-1",
-        "Requester (unverified): ops@example.test",
-        "Submitter's priority: high",
-        "Submitter's labels: urgent",
-        "",
-        "Exports larger than 10 MB time out.",
-        "# Not a title",
-      ].join("\n"),
-      kind: "ticket",
-      title: "Export times out",
-    });
-  });
-
   test.each([
     [
       "a CI-fix run, which carries a thread number too",
       stampAutonomous(person, 34),
     ],
-    ["a summary run on a pull request", stampSummary(person, 12)],
-    [
-      "a summary run that also carried the issue stamp",
-      stampSummary(stampIssueIntake(person, 12), 12),
-    ],
     ["a maintainer's mention", stampTrusted(person)],
     ["a signed-in person no channel vouched for", person],
     ["a schedule turn", CALLERS.schedule],
     ["nobody", null],
-    [
-      "a person carrying a ticket id without being the factory's own principal",
-      { ...person, attributes: { intakeTicket: "a".repeat(32) } },
-    ],
     [
       "a person carrying the stamp without being the factory's own principal",
       {
@@ -200,37 +157,8 @@ describe("pretriageTarget: which runs are triaged before the first turn", () => 
       },
     ],
   ])("%s is not", (_name, auth) => {
-    expect(pretriageTarget(auth, renderTicket(TICKET))).toBeNull();
+    expect(pretriageTarget(auth, "anything")).toBeNull();
   });
-
-  test("a ticket run whose message is not a ticket is not", () => {
-    const auth = autonomousForTicket("a".repeat(32), "intake:shared-token");
-    expect(pretriageTarget(auth, "Please look at the export bug")).toBeNull();
-    expect(pretriageTarget(auth, "")).toBeNull();
-  });
-});
-
-describe("parseTicketMessage", () => {
-  test("the first line is the title, and a later line that looks like one stays in the text", () => {
-    expect(parseTicketMessage("# Real title\n\nBody\n# Fake title")).toEqual({
-      body: "Body\n# Fake title",
-      title: "Real title",
-    });
-  });
-
-  test("a title alone has an empty body", () => {
-    expect(parseTicketMessage("# Only a title")).toEqual({
-      body: "",
-      title: "Only a title",
-    });
-  });
-
-  test.each(["", "No heading\n# Title", "#NoSpace", "# ", "#  \nbody"])(
-    "%j is not a ticket",
-    (message) => {
-      expect(parseTicketMessage(message)).toBeNull();
-    }
-  );
 });
 
 describe("pretriage: a labeled issue", () => {
@@ -349,7 +277,6 @@ describe("pretriage: a labeled issue", () => {
     ["a maintainer", stampTrusted(person), true],
     ["an unattended run", auth, true],
     ["a person no channel vouched for", person, false],
-    ["a summary run", stampSummary(person, 12), false],
     ["nobody", null, false],
   ])(
     "labels are applied only where the label policy lets %s apply them unasked",
@@ -419,35 +346,5 @@ describe("triage does not hand out labels that record a decision", () => {
     const instruction = await pretriage(target, auth, h.dependencies);
     expect(h.edits()).toEqual([]);
     expect(instruction).toContain("- labels applied to the issue: none");
-  });
-});
-
-describe("pretriage: an intake ticket", () => {
-  const auth = autonomousForTicket("a".repeat(32), "intake:shared-token");
-  const target = {
-    body: "Exports larger than 10 MB time out.",
-    kind: "ticket",
-    title: "Export times out",
-  } as const;
-
-  test("triages the ticket's own text, reads no issue, and applies no label", async () => {
-    const h = harness();
-    const instruction = await pretriage(target, auth, h.dependencies);
-    expect(instruction).toContain(
-      "Triage has already run for this work item, before your turn."
-    );
-    expect(instruction).not.toContain("issue #");
-    // A ticket has no issue to re-read and no labels on GitHub to settle.
-    expect(instruction).not.toContain("gh issue view");
-    expect(instruction).not.toContain("Labels are settled");
-    expect(instruction).not.toContain("triaging-issues");
-    expect(instruction).toContain("- lane: pipeline");
-    expect(instruction).toContain(
-      "- repository labels that fit: bug, area: auth"
-    );
-    expect(
-      h.calls.map(([first, second]) => `${first} ${second}`).sort()
-    ).toEqual(["issue list", "label list"]);
-    expect(h.edits()).toEqual([]);
   });
 });

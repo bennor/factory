@@ -1083,17 +1083,6 @@ describe("the orchestrator: no shell, only gh, whoever is asking", () => {
       "gh issue comment 12 --body done",
       fromFile("'issue' 'comment' '12'"),
     ],
-    [
-      "ticket",
-      "gh issue edit 40 --add-label bug",
-      "/usr/bin/gh 'issue' 'edit' '40' '--add-label' 'bug'",
-    ],
-    ["ticket", DRAFT, DRAFT_RUN],
-    [
-      "summary",
-      "gh pr comment 12 --body Summary",
-      fromFile("'pr' 'comment' '12'"),
-    ],
   ];
 
   test("the writes below include one for every caller class", () => {
@@ -2959,9 +2948,6 @@ describe("approval", () => {
       "not-applicable"
     );
     expect(decide("autonomous", 'gh issue comment 13 --body "done"')).toBe(
-      "denied"
-    );
-    expect(decide("summary", "gh issue edit 12 --add-label bug")).toBe(
       "denied"
     );
   });

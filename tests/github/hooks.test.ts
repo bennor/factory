@@ -1,6 +1,6 @@
 import { getConnectorMetadata } from "@vercel/connect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { bashPolicy, stationPolicy } from "#lib/github/approval.js";
+import { bashPolicy } from "#lib/github/approval.js";
 import {
   CI_FIX_TASK,
   FACTORY_INTAKE_TASK,
@@ -8,14 +8,11 @@ import {
   onCheckSuite,
   onComment,
   onIssue,
-  onPullRequest,
-  PR_SUMMARY_TASK,
 } from "#lib/github/hooks.js";
 import {
   AUTONOMOUS_PRINCIPAL,
   intakeIssueNumber,
   isAutonomous,
-  isSummaryOnly,
   isTrusted,
   workItemIssue,
 } from "#lib/trust.js";
@@ -394,7 +391,6 @@ describe("onCheckSuite: red CI on the factory's own pull requests", () => {
     expect(result?.context).toEqual([CI_FIX_TASK]);
     expect(isAutonomous(result?.auth ?? null)).toBe(true);
     expect(isTrusted(result?.auth ?? null)).toBe(false);
-    expect(isSummaryOnly(result?.auth ?? null)).toBe(false);
     expect(intakeIssueNumber(result?.auth ?? null)).toBe(34);
     // A red check is not a work item: nothing is triaged before this turn.
     expect(workItemIssue(result?.auth ?? null)).toBeNull();
@@ -451,73 +447,9 @@ describe("onCheckSuite: red CI on the factory's own pull requests", () => {
   });
 });
 
-describe("onPullRequest: the summary comment", () => {
-  const pullRequest = (action: string) =>
-    ({ action, headSha: "abc", pullRequestNumber: 34, raw: {} }) as never;
-
-  test("a pull request opened by anyone dispatches a summary-only run on that pull request", () => {
-    const result = onPullRequest(context().ctx, pullRequest("opened"));
-    expect(result?.context).toEqual([PR_SUMMARY_TASK]);
-    expect(isSummaryOnly(result?.auth ?? null)).toBe(true);
-    expect(isTrusted(result?.auth ?? null)).toBe(false);
-    expect(intakeIssueNumber(result?.auth ?? null)).toBe(34);
-    expect(result?.auth?.principalId).toBe(AUTONOMOUS_PRINCIPAL);
-  });
-
-  test("whatever the pull request says, that run can only read and comment on it", () => {
-    const auth = onPullRequest(context().ctx, pullRequest("opened"))?.auth;
-    expect(can(auth, "pr", "diff", "34")).toBe("not-applicable");
-    expect(can(auth, "pr", "comment", "34", "--body", "Summary")).toBe(
-      "not-applicable"
-    );
-    expect(can(auth, "pr", "comment", "35", "--body", "x")).toBe("denied");
-    expect(can(auth, "issue", "close", "1")).toBe("denied");
-    expect(can(auth, "issue", "edit", "34", "--add-label", "bug")).toBe(
-      "denied"
-    );
-    expect(
-      can(
-        auth,
-        "pr",
-        "create",
-        "--draft",
-        "--head",
-        "factory/x",
-        "--title",
-        "T",
-        "--body",
-        "B"
-      )
-    ).toBe("denied");
-    expect(can(auth, "pr", "ready", "34")).toBe("denied");
-    expect(
-      outcome(
-        stationPolicy(
-          approvalContext(auth as never, { message: "implement this" })
-        )
-      )
-    ).toBe("denied");
-  });
-
-  test("bot-opened pull requests and other actions dispatch nothing", () => {
-    expect(
-      onPullRequest(context({ senderType: "Bot" }).ctx, pullRequest("opened"))
-    ).toBeNull();
-    for (const action of [
-      "synchronize",
-      "closed",
-      "reopened",
-      "edited",
-      "ready_for_review",
-    ]) {
-      expect(onPullRequest(context().ctx, pullRequest(action))).toBeNull();
-    }
-  });
-});
-
 describe("the injected tasks name only tools the orchestrator has", () => {
   test("no task mentions the removed GitHub tools", () => {
-    for (const task of [FACTORY_INTAKE_TASK, CI_FIX_TASK, PR_SUMMARY_TASK]) {
+    for (const task of [FACTORY_INTAKE_TASK, CI_FIX_TASK]) {
       expect(task).not.toMatch(
         /github__|push_branch|factory_brain|user_preferences/
       );
