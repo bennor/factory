@@ -265,7 +265,7 @@ describe("discover: reading a report", () => {
 
   test("it runs eve info --json in the project, with placeholders only for what the environment lacks", async () => {
     report({ status: "ready" });
-    vi.stubEnv("FACTORY_REPO", undefined);
+    vi.stubEnv("FACTORY_REPOS", undefined);
     const engine = await load();
     engine.discover();
     vi.unstubAllEnvs();
@@ -281,7 +281,7 @@ describe("discover: reading a report", () => {
     expect(options.cwd).toBe(engine.PROJECT_ROOT);
     // Set by the suite, so kept; unset above, so filled in.
     expect(options.env.GITHUB_CONNECTOR).toBe("github/test-agent");
-    expect(options.env.FACTORY_REPO).toBe("acme/widgets");
+    expect(options.env.FACTORY_REPOS).toBe("acme/widgets,acme/portal");
   });
 
   test("tools, stations, and memory slots are read from the report and its compiled manifest, sorted", async () => {

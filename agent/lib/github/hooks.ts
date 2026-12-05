@@ -7,7 +7,13 @@ import {
   type GitHubIssueEvent,
 } from "eve/channels/github";
 import { FACTORY_BRANCH_PREFIX, FACTORY_LABEL } from "../constants.js";
-import { stampAutonomous, stampIssueIntake, stampTrusted } from "../trust.js";
+import { isAllowedRepo } from "../repos.js";
+import {
+  stampAutonomous,
+  stampIssueIntake,
+  stampRepo,
+  stampTrusted,
+} from "../trust.js";
 import { mentionPattern, resolveBotName } from "./bot-name.js";
 
 /**
@@ -151,6 +157,9 @@ export const onCheckSuite = (
   ctx: GitHubInboundContext,
   suite: GitHubCheckSuiteEvent
 ): GitHubInboundResult => {
+  if (!isAllowedRepo(ctx.repository.fullName)) {
+    return null;
+  }
   const raw = suite.raw as {
     head_branch?: unknown;
     check_suite?: { head_branch?: unknown };
@@ -167,7 +176,10 @@ export const onCheckSuite = (
     return null;
   }
   return {
-    auth: stampAutonomous(defaultGitHubAuth(ctx), pullNumber),
+    auth: stampRepo(
+      stampAutonomous(defaultGitHubAuth(ctx), pullNumber),
+      ctx.repository.fullName
+    ),
     context: [CI_FIX_TASK],
   };
 };
@@ -175,7 +187,8 @@ export const onCheckSuite = (
 /**
  * A mention of the factory on a non-PR issue thread: dispatches an attended,
  * trusted run only for commenters the repository trusts (owner, member,
- * collaborator). Comments on pull requests are ignored.
+ * collaborator). Comments on pull requests or non-allowlisted repositories are
+ * ignored.
  *
  * @returns The run to start, or null to acknowledge the event without one.
  */
@@ -184,6 +197,7 @@ export const onComment = async (
   comment: GitHubComment
 ): Promise<GitHubInboundResult> => {
   if (
+    !isAllowedRepo(ctx.repository.fullName) ||
     ctx.conversation.kind !== "issue" ||
     ctx.conversation.pullRequestNumber !== null
   ) {
@@ -196,13 +210,19 @@ export const onComment = async (
   return !isIgnoredComment(comment, botName) &&
     mentionPattern(botName).test(comment.body) &&
     isTrustedCommenter(comment)
-    ? { auth: stampTrusted(defaultGitHubAuth(ctx)) }
+    ? {
+        auth: stampRepo(
+          stampTrusted(defaultGitHubAuth(ctx)),
+          ctx.repository.fullName
+        ),
+      }
     : null;
 };
 
 /**
  * The factory label on an issue: dispatches the unattended pipeline, after
- * verifying that whoever applied the label may triage the repository.
+ * verifying that the repository is allowlisted and whoever applied the label
+ * may triage the repository.
  *
  * @returns The run to start, or null to acknowledge the event without one.
  */
@@ -210,6 +230,9 @@ export const onIssue = async (
   ctx: GitHubInboundContext,
   issue: GitHubIssueEvent
 ): Promise<GitHubInboundResult> => {
+  if (!isAllowedRepo(ctx.repository.fullName)) {
+    return null;
+  }
   const { labels } = issue.raw as {
     labels?: ReadonlyArray<{ name?: unknown }>;
   };
@@ -225,7 +248,10 @@ export const onIssue = async (
     return null;
   }
   return {
-    auth: stampIssueIntake(defaultGitHubAuth(ctx), issue.issueNumber),
+    auth: stampRepo(
+      stampIssueIntake(defaultGitHubAuth(ctx), issue.issueNumber),
+      ctx.repository.fullName
+    ),
     context: [FACTORY_INTAKE_TASK],
   };
 };

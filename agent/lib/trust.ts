@@ -1,19 +1,41 @@
 import type { SessionAuthContext } from "eve/context";
 
-/**
- * Constructed principal for unattended factory runs (an issue labeled
- * `factory` or a red CI run on a factory pull request).
- */
+/** Constructed principal for unattended factory runs. */
 export const AUTONOMOUS_PRINCIPAL = "github:foreman-factory";
 
-/**
- * Auth attribute marking a caller the dispatching channel decided to trust.
- */
+/** Auth attribute marking a caller the dispatching channel decided to trust. */
 export const TRUSTED_ATTRIBUTE = "trusted";
 
-/**
- * Returns a copy of `auth` carrying the {@link TRUSTED_ATTRIBUTE} stamp.
- */
+/** Auth attribute carrying the allowlisted `owner/repo` stamped at dispatch. */
+export const FACTORY_REPO_ATTRIBUTE = "factoryRepo";
+
+/** Auth attribute carrying the issue or pull request number stamped at dispatch. */
+export const INTAKE_ISSUE_ATTRIBUTE = "intakeIssue";
+
+/** Auth attribute marking an unattended run as the intake of one GitHub issue. */
+export const WORK_ITEM_ATTRIBUTE = "factoryWorkItem";
+
+/** The one value of {@link WORK_ITEM_ATTRIBUTE}. */
+export const ISSUE_WORK_ITEM = "issue";
+
+/** Stamp the validated target repository onto a session auth context. */
+export function stampRepo(
+  auth: SessionAuthContext,
+  repo: string
+): SessionAuthContext {
+  return {
+    ...auth,
+    attributes: { ...auth.attributes, [FACTORY_REPO_ATTRIBUTE]: repo },
+  };
+}
+
+/** Read back the server-stamped target repository, or null if absent. */
+export function stampedRepo(auth: SessionAuthContext | null): string | null {
+  const value = auth?.attributes[FACTORY_REPO_ATTRIBUTE];
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
+/** Returns a copy of `auth` carrying the {@link TRUSTED_ATTRIBUTE} stamp. */
 export function stampTrusted(auth: SessionAuthContext): SessionAuthContext {
   return {
     ...auth,
@@ -21,16 +43,7 @@ export function stampTrusted(auth: SessionAuthContext): SessionAuthContext {
   };
 }
 
-/**
- * Auth attribute carrying the issue or pull request number an unattended run
- * was dispatched from.
- */
-export const INTAKE_ISSUE_ATTRIBUTE = "intakeIssue";
-
-/**
- * Rewrites a channel auth into the unattended factory principal, carrying the
- * intake issue or pull request number.
- */
+/** Rewrites a channel auth into the unattended factory principal. */
 export function stampAutonomous(
   auth: SessionAuthContext,
   intakeIssue: number
@@ -46,17 +59,7 @@ export function stampAutonomous(
   };
 }
 
-/**
- * Auth attribute marking an unattended run as the intake of one GitHub issue.
- */
-export const WORK_ITEM_ATTRIBUTE = "factoryWorkItem";
-
-/** The one value of {@link WORK_ITEM_ATTRIBUTE}. */
-export const ISSUE_WORK_ITEM = "issue";
-
-/**
- * Stamps an unattended run as the intake of a GitHub issue.
- */
+/** Stamps an unattended run as the intake of a GitHub issue. */
 export function stampIssueIntake(
   auth: SessionAuthContext,
   issue: number
@@ -71,18 +74,14 @@ export function stampIssueIntake(
   };
 }
 
-/**
- * The issue an unattended run was started to work on.
- */
+/** The issue an unattended run was started to work on. */
 export function workItemIssue(auth: SessionAuthContext | null): number | null {
   return auth?.attributes[WORK_ITEM_ATTRIBUTE] === ISSUE_WORK_ITEM
     ? intakeIssueNumber(auth)
     : null;
 }
 
-/**
- * The issue number an unattended run was dispatched from.
- */
+/** The issue or pull request number an unattended run was dispatched from. */
 export function intakeIssueNumber(
   auth: SessionAuthContext | null
 ): number | null {
@@ -102,17 +101,12 @@ export function isAutonomous(auth: SessionAuthContext | null): boolean {
   return auth !== null && auth.principalId === AUTONOMOUS_PRINCIPAL;
 }
 
-/**
- * Whether the dispatching channel stamped this caller as trusted.
- */
+/** Whether the dispatching channel stamped this caller as trusted. */
 export function isTrusted(auth: SessionAuthContext | null): boolean {
   return auth !== null && auth.attributes[TRUSTED_ATTRIBUTE] === "true";
 }
 
-/**
- * Whether the session is the app principal eve stamps on
- * schedule-dispatched turns.
- */
+/** Whether the session is the app principal eve stamps on schedule turns. */
 export function isScheduleAppAuth(auth: SessionAuthContext | null): boolean {
   return (
     auth !== null &&

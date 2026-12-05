@@ -1,5 +1,8 @@
 import { defineAgent } from "eve";
 import { MODELS } from "./lib/models.js";
+import { assertProductionSafety } from "./lib/safety-boot.js";
+
+assertProductionSafety();
 
 /**
  * Output tokens a single session may spend before it stops to ask.

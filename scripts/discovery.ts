@@ -26,7 +26,7 @@ export const PROJECT_ROOT = resolve(
 /** Placeholder environment for discovery. Names nothing real. */
 export const DISCOVERY_ENVIRONMENT: Readonly<Record<string, string>> = {
   EVE_TELEMETRY_DISABLED: "1",
-  FACTORY_REPO: "acme/widgets",
+  FACTORY_REPOS: "acme/widgets,acme/portal",
   GITHUB_CONNECTOR: "github/foreman-agent",
 };
 
