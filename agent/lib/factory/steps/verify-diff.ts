@@ -13,6 +13,10 @@ import type { DiffGateResult } from "../types.js";
 
 export const MAX_DIFF_FILES = 40;
 export const MAX_DIFF_LINES = 2500;
+export const MAX_LOCKFILE_DIFF_LINES = 15_000;
+
+const LOCKFILE_PATTERN =
+  /(?:^|\/)(?:pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?)$/;
 
 const PROTECTED_PATH_PATTERNS: readonly RegExp[] = [
   /^\.github\/workflows\//,
@@ -48,19 +52,31 @@ export function evaluateDiff(compare: GitHubCompareResult): DiffGateResult {
   }
 
   const filesChanged = compare.files.length;
-  const linesChanged = compare.files.reduce(
-    (sum, file) => sum + file.additions + file.deletions,
-    0
-  );
+  let codeLinesChanged = 0;
+  let lockfileLinesChanged = 0;
+  for (const file of compare.files) {
+    const fileLines = file.additions + file.deletions;
+    if (LOCKFILE_PATTERN.test(file.filename)) {
+      lockfileLinesChanged += fileLines;
+    } else {
+      codeLinesChanged += fileLines;
+    }
+  }
+  const linesChanged = codeLinesChanged + lockfileLinesChanged;
 
   if (filesChanged > MAX_DIFF_FILES) {
     violations.push(
       `Diff modifies ${filesChanged} files, exceeding cap of ${MAX_DIFF_FILES}.`
     );
   }
-  if (linesChanged > MAX_DIFF_LINES) {
+  if (codeLinesChanged > MAX_DIFF_LINES) {
     violations.push(
-      `Diff modifies ${linesChanged} lines, exceeding cap of ${MAX_DIFF_LINES}.`
+      `Diff modifies ${codeLinesChanged} non-lockfile lines, exceeding cap of ${MAX_DIFF_LINES}.`
+    );
+  }
+  if (lockfileLinesChanged > MAX_LOCKFILE_DIFF_LINES) {
+    violations.push(
+      `Diff modifies ${lockfileLinesChanged} lockfile lines, exceeding cap of ${MAX_LOCKFILE_DIFF_LINES}.`
     );
   }
 

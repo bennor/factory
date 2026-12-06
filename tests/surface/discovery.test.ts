@@ -90,6 +90,7 @@ describe("the stations", () => {
       "grep",
       "read_artifact",
       "read_file",
+      "refresh-lockfile",
       "web_fetch",
       "write_file",
     ]);

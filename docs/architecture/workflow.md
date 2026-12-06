@@ -35,7 +35,10 @@ flowchart TD
 
     Triage -->|"duplicate / answer"| EarlyExit["Return outcome"]
     Triage -->|"clarify (< 2 human reply rounds)"| Cls["classifier (openai/gpt-6.1-terra-fast)<br/>Root posts single clarification comment"]
-    Triage -->|"pipeline"| OptRes{"needs_research?"}
+    Triage -->|"pipeline"| OptPkg{"needs_package_lookup?"}
+    OptPkg -->|"yes"| PkgStep["2b. lookupRepoPackages ('use step')<br/>Scan all package.json · query npm registry (48h cooldown)<br/>Sanitized package table only"]
+    OptPkg -->|"no"| OptRes{"needs_research?"}
+    PkgStep --> OptRes
 
     OptRes -->|"yes"| Res["3. researcher<br/>anthropic/claude-opus-5.5"]
     OptRes -->|"no"| Analyst

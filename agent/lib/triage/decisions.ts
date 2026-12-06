@@ -89,6 +89,7 @@ export interface Triage {
   readonly labels: readonly string[];
   readonly lane: TriageLane;
   readonly needs_clarification: boolean;
+  readonly needs_package_lookup: boolean;
   readonly needs_research: boolean;
   readonly priority: Priority;
   readonly type: WorkItemType;
@@ -117,6 +118,7 @@ export const TRIAGE_THRESHOLDS = {
   clarification: 0.6,
   duplicate: 0.85,
   label: 0.7,
+  packageLookup: 0.6,
   research: 0.6,
 } as const;
 
@@ -176,6 +178,16 @@ const coreQuestions = {
     },
     instructions:
       "Is there a hard blocker that makes it impossible to draft a reasonable PR without asking first? Prefer false whenever sensible defaults or design judgment suffice.",
+    type: "boolean",
+  },
+  needs_package_lookup: {
+    criteria: {
+      false:
+        "The work item is about application features, UI changes, bug fixes, docs, or refactors rather than auditing or upgrading installed package versions.",
+      true: "The work item asks to review, audit, upgrade, bump, or update installed npm/pnpm/yarn/bun package versions or dependency lockfiles.",
+    },
+    instructions:
+      "Does this work item require looking up installed package.json manifests and checking newer versions on the npm registry?",
     type: "boolean",
   },
   needs_research: {
@@ -348,6 +360,9 @@ export const triageWorkItem = async (
     needs_clarification:
       probabilityOf(answers, "needs_clarification") >=
       TRIAGE_THRESHOLDS.clarification,
+    needs_package_lookup:
+      probabilityOf(answers, "needs_package_lookup") >=
+      TRIAGE_THRESHOLDS.packageLookup,
     needs_research:
       probabilityOf(answers, "needs_research") >= TRIAGE_THRESHOLDS.research,
   };

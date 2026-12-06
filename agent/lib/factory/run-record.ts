@@ -178,6 +178,16 @@ export interface RunStepSummary {
   readonly summary: string;
 }
 
+export interface RunPackageLookupInfo {
+  readonly eligibleUpdates: number;
+  readonly majorAvailable: number;
+  readonly manifests: readonly string[];
+  readonly minReleaseAgeHours: number;
+  readonly packageManager: string;
+  readonly skippedRecent: number;
+  readonly totalPackages: number;
+}
+
 export interface RunRecord {
   readonly analysis?: RunAnalysisInfo | null;
   readonly baseBranch: string;
@@ -195,6 +205,7 @@ export interface RunRecord {
   readonly issueUrl: string;
   readonly mode: "issue" | "ci_fix";
   readonly orchestratorModel?: string;
+  readonly packageLookup?: RunPackageLookupInfo | null;
   readonly passes: number;
   readonly passImplementations?: readonly RunImplementationInfo[];
   readonly passReviews?: readonly RunPassReview[];

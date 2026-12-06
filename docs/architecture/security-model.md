@@ -21,11 +21,11 @@ Every inbound issue body, comment, and repository diff is treated as untrusted t
 ## Two-phase sandbox egress
 
 1. **Init phase (`factoryInit`):** Clone target repo under a single-command `repo-read` lease, run `FACTORY_SETUP_COMMAND` with package install scripts disabled and minimal stack registry egress.
-2. **Execution phase:** Drop sandbox network policy to deny-all (`{ allow: {} }`) before handing control to the station LLM. Open GitHub hosts only for runtime-controlled `git fetch` or `git push` leases, then restore deny-all in `finally`.
+2. **Execution phase:** Drop sandbox network policy to deny-all (`{ allow: {} }`) before handing control to the station LLM. Open GitHub hosts only for runtime-controlled `git fetch` or `git push` leases, and open `REGISTRY_HOSTS` only for `implementer`'s fixed-command `refresh-lockfile` tool (install scripts disabled, zero GitHub tokens), restoring deny-all in `finally`.
 
 ## Server-side diff gate and boot guards
 
-- Before review, `verifyDiff` checks GitHub's compare API for non-empty commits, file/line caps (40 files / 2,500 lines), forbidden protected paths (`.github/workflows/**`, `.github/actions/**`, `.gitmodules`, `AGENTS.md`, `CLAUDE.md`, symlink mode changes), and secret-pattern regexes.
+- Before review, `verifyDiff` checks GitHub's compare API for non-empty commits, file cap (40 files), line caps (2,500 non-lockfile lines; 15,000 lockfile lines), forbidden protected paths (`.github/workflows/**`, `.github/actions/**`, `.gitmodules`, `AGENTS.md`, `CLAUDE.md`, symlink mode changes), and secret-pattern regexes.
 - `assertProductionSafety()` refuses startup when `VERCEL_ENV === "production"` and unsafe overrides (`FACTORY_SANDBOX_EGRESS=open`, `FACTORY_ALLOW_INSTALL_SCRIPTS=1`, `FACTORY_ALLOW_WORKFLOW_CHANGES=1`) are set.
 
 ## Dashboard authentication and Blob isolation

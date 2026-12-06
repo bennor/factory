@@ -362,6 +362,30 @@ export function createGitHubClient(
       return text.slice(-8000);
     },
 
+    async getFileContent(path: string, ref: string): Promise<string | null> {
+      try {
+        const encoded = path
+          .split("/")
+          .map((seg) => encodeURIComponent(seg))
+          .join("/");
+        const data = await request<{ content?: string; encoding?: string }>(
+          "repo-read",
+          "GET",
+          `${repoPath}/contents/${encoded}?ref=${encodeURIComponent(ref)}`
+        );
+        if (typeof data.content !== "string") {
+          return null;
+        }
+        return data.encoding === "base64"
+          ? Buffer.from(data.content.replace(/\s+/g, ""), "base64").toString(
+              "utf8"
+            )
+          : data.content;
+      } catch {
+        return null;
+      }
+    },
+
     async getIssue(issueNumber: number): Promise<GitHubIssue> {
       const data = await request<{
         body?: string | null;
@@ -546,6 +570,21 @@ export function createGitHubClient(
         state: pr.state,
         title: pr.title,
       }));
+    },
+
+    async listRepoTree(ref: string): Promise<readonly string[]> {
+      const data = await request<{
+        tree?: ReadonlyArray<{ path?: string; type?: string }>;
+      }>(
+        "repo-read",
+        "GET",
+        `${repoPath}/git/trees/${encodeURIComponent(ref)}?recursive=1`
+      );
+      return (data.tree ?? [])
+        .filter(
+          (entry) => entry.type === "blob" && typeof entry.path === "string"
+        )
+        .map((entry) => entry.path as string);
     },
 
     async searchIssues(

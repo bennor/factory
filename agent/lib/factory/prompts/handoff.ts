@@ -1,3 +1,7 @@
+import {
+  formatPackageReportForPrompt,
+  type PackageLookupReport,
+} from "../packages.js";
 import type {
   AnalystOutput,
   DiffGateResult,
@@ -43,14 +47,16 @@ export function buildClassifierMessage(
 export function buildResearcherMessage(
   repo: string,
   issueNumber: number,
-  triageStage: TriageStageResult
+  triageStage: TriageStageResult,
+  packageReport?: PackageLookupReport | null
 ): string {
   return [
     `Repository: ${repo}`,
     `Issue: #${issueNumber}`,
     `Triage summary: type=${triageStage.triage.type}, priority=${triageStage.triage.priority}, complexity=${triageStage.triage.complexity}`,
+    ...(packageReport ? ["", formatPackageReportForPrompt(packageReport)] : []),
     "",
-    "Research external facts, upstream library versions, or standards needed to solve this issue accurately. Cite real URLs only.",
+    "Research external facts, upstream library versions, security advisories, or standards needed to solve this issue accurately. Cite real URLs only.",
     "",
     wrapUntrusted(triageStage.issueTitle, triageStage.issueBody),
   ].join("\n");
@@ -60,12 +66,14 @@ export function buildAnalystMessage(
   repo: string,
   issueNumber: number,
   triageStage: TriageStageResult,
-  research: ResearcherOutput | null
+  research: ResearcherOutput | null,
+  packageReport?: PackageLookupReport | null
 ): string {
   return [
     `Repository: ${repo}`,
     `Issue: #${issueNumber}`,
     `Triage: type=${triageStage.triage.type}, priority=${triageStage.triage.priority}, complexity=${triageStage.triage.complexity}`,
+    ...(packageReport ? ["", formatPackageReportForPrompt(packageReport)] : []),
     ...(research
       ? [
           "",
@@ -88,6 +96,7 @@ export function buildImplementerMessage(params: {
   readonly baseBranch: string;
   readonly branch: string;
   readonly issueNumber: number;
+  readonly packageReport?: PackageLookupReport | null;
   readonly pass: number;
   readonly priorFindings: readonly string[];
   readonly repo: string;
@@ -99,6 +108,13 @@ export function buildImplementerMessage(params: {
     `Base branch: ${params.baseBranch}`,
     `Assigned feature branch (you MUST create/checkout and push ONLY this exact branch): ${params.branch}`,
     `Pass: ${params.pass}`,
+    ...(params.packageReport
+      ? [
+          "",
+          formatPackageReportForPrompt(params.packageReport),
+          `After updating package.json, call the refresh-lockfile tool with manager "${params.packageReport.packageManager}" to refresh dependencies and the lockfile safely before running checks.`,
+        ]
+      : []),
     "",
     `Problem statement: ${params.analyst.problem_statement}`,
     `Approach: ${params.analyst.approach}`,

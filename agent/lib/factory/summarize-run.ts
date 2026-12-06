@@ -106,6 +106,13 @@ export function extractStepSummaryInput(
       station: "Researcher",
     };
   }
+  if (patch.packageLookup) {
+    return {
+      key: "package-lookup",
+      payload: `Station: deterministic package lookup. Inspected ${patch.packageLookup.manifests.length} package.json manifest(s) (${patch.packageLookup.manifests.join(", ")}) using ${patch.packageLookup.packageManager}. Checked ${patch.packageLookup.totalPackages} packages with ${patch.packageLookup.minReleaseAgeHours}h release-age cooldown: ${patch.packageLookup.eligibleUpdates} eligible non-major updates, ${patch.packageLookup.skippedRecent} skipped (<${patch.packageLookup.minReleaseAgeHours}h old), ${patch.packageLookup.majorAvailable} newer major versions available.`,
+      station: "Package lookup",
+    };
+  }
   if (patch.classifier) {
     return {
       key: "classifier",

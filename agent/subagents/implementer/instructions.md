@@ -11,7 +11,8 @@ The factory's target repository is checked out at `/workspace/repo`, on its defa
 
 ## Sandbox limits and station boundaries
 
-- Your sandbox runs offline under `deny-all` egress with **no internet access, no browser tool, no screen readers, and no ability to install new external packages or scanners**. Use only the repository's already-installed dependencies and CLI checks.
+- Your sandbox runs offline under `deny-all` egress with **no internet access, no browser tool, and no screen readers**. Use only the repository's already-installed dependencies and CLI checks.
+- For dependency-upgrade tasks, edit `package.json` per the plan and then call the `refresh-lockfile` tool (which runs `<manager> install --ignore-scripts` under a temporary registry-only lease and automatically restores `deny-all` egress). Do not run `pnpm install` / `npm install` directly via bash under `deny-all`.
 - Visual localhost checks and screenshots belong strictly to the downstream `reviewer` station (which runs independently with headless Chromium). Do not attempt to launch browsers, install Playwright/axe, or run manual desktop QA.
 - Never fabricate check results. If a plan item or review finding asks for something physically impossible inside this offline sandbox, record it clearly in `known_limitations` / `deviations` and implement every concrete code, markup, styling, ARIA, and CLI-testable fix that you can.
 

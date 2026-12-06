@@ -1,6 +1,7 @@
 import { defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
 import { runCiFixWorkflow } from "../lib/factory/ci-fix-flow.js";
+import type { PackageLookupReport } from "../lib/factory/packages.js";
 import {
   buildAnalystMessage,
   buildClassifierMessage,
@@ -14,6 +15,7 @@ import {
 } from "../lib/factory/steps/bind-target.js";
 import { isIssueStillOpen } from "../lib/factory/steps/check-issue-open.js";
 import { cleanupRun } from "../lib/factory/steps/cleanup.js";
+import { lookupRepoPackages } from "../lib/factory/steps/package-lookup.js";
 import { publishDraftPr } from "../lib/factory/steps/publish-pr.js";
 import {
   recordRunUpdate,
@@ -49,6 +51,45 @@ const reviewSummary = (review: ReviewerOutput) => ({
   summary: review.summary,
   verdict: review.verdict,
 });
+
+async function maybeLookupPackages(
+  runId: string,
+  repoFullName: string,
+  baseBranch: string,
+  needed: boolean
+): Promise<PackageLookupReport | null> {
+  if (!needed) {
+    return null;
+  }
+  const report = await lookupRepoPackages(repoFullName, baseBranch);
+  const eligibleUpdates = report.packages.filter(
+    (p) => p.updateKind === "patch" || p.updateKind === "minor"
+  ).length;
+  const skippedRecent = report.packages.filter(
+    (p) => p.skippedRecent !== null
+  ).length;
+  const majorAvailable = report.packages.filter(
+    (p) => p.latestMajor !== null
+  ).length;
+  await recordRunUpdate(runId, {
+    appendEvent: {
+      at: new Date().toISOString(),
+      detail: `Checked ${report.packages.length} packages across ${report.manifests.length} manifest(s) (${eligibleUpdates} eligible non-major updates, ${skippedRecent} skipped <${report.minReleaseAgeHours}h)`,
+      stage: "research",
+    },
+    packageLookup: {
+      eligibleUpdates,
+      majorAvailable,
+      manifests: report.manifests,
+      minReleaseAgeHours: report.minReleaseAgeHours,
+      packageManager: report.packageManager,
+      skippedRecent,
+      totalPackages: report.packages.length,
+    },
+    stage: "research",
+  });
+  return report;
+}
 
 const diffGatePatch = (
   diffGate: Awaited<ReturnType<typeof verifyPushedDiff>>,
@@ -279,6 +320,13 @@ export default defineWorkflowTool({
       );
       await recordRunUpdate(runId, { branch, stage: "analyst" });
 
+      const packageReport = await maybeLookupPackages(
+        runId,
+        target.repo.fullName,
+        target.baseBranch,
+        triage.needs_package_lookup
+      );
+
       let research: ResearcherOutput | null = null;
       if (triage.needs_research) {
         await ensureIssueOpen(runId, target.repo.fullName, target.targetId);
@@ -288,7 +336,8 @@ export default defineWorkflowTool({
             buildResearcherMessage(
               target.repo.fullName,
               target.targetId,
-              triageStage
+              triageStage,
+              packageReport
             ),
             { outputSchema: RESEARCHER_OUTPUT_SCHEMA, signal: ctx.abortSignal }
           );
@@ -324,7 +373,8 @@ export default defineWorkflowTool({
             target.repo.fullName,
             target.targetId,
             triageStage,
-            research
+            research,
+            packageReport
           ),
           { outputSchema: ANALYST_OUTPUT_SCHEMA, signal: ctx.abortSignal }
         );
@@ -363,6 +413,7 @@ export default defineWorkflowTool({
             baseBranch: target.baseBranch,
             branch,
             issueNumber: target.targetId,
+            packageReport,
             pass,
             priorFindings,
             repo: target.repo.fullName,
