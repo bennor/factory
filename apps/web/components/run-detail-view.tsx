@@ -73,6 +73,9 @@ function buildFallbackSummary(record: RunRecord): string {
   if (record.pr) {
     parts.push(`Pull request #${record.pr.number} is ${record.pr.state}.`);
   }
+  if (record.error) {
+    parts.push(`Stopped (${record.status.replace("_", " ")}): ${record.error}`);
+  }
   if (parts.length === 0) {
     return `Run is currently in stage ${record.stage}. Expand any subagent below once it finishes to inspect its detailed output.`;
   }
@@ -230,6 +233,16 @@ function SummaryMetricsGrid({ record }: { readonly record: RunRecord }) {
   );
 }
 
+function attentionHeading(status: RunRecord["status"]): string {
+  if (status === "exhausted") {
+    return "Why this run needs attention (max passes reached)";
+  }
+  if (status === "rejected") {
+    return "Why the reviewer rejected this run";
+  }
+  return "Run error";
+}
+
 function WorkSummarySection({ record }: { readonly record: RunRecord }) {
   const summaryText = record.summary ?? buildFallbackSummary(record);
   const summaryModel = record.summary
@@ -249,6 +262,15 @@ function WorkSummarySection({ record }: { readonly record: RunRecord }) {
         </span>
       </div>
       <div className="vbg-custom-panel-body">
+        {record.error ? (
+          <div className="vbg-custom-attention-box" role="alert">
+            <p className="vbg-custom-attention-title">
+              {attentionHeading(record.status)}
+            </p>
+            <p className="vbg-custom-attention-body">{record.error}</p>
+          </div>
+        ) : null}
+
         <p className="vbg-custom-summary-text">{summaryText}</p>
 
         {blockingFindings.length > 0 ? (

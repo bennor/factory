@@ -948,6 +948,32 @@
   color: var(--vbg-text-primary);
 }
 
+.vbg-custom-attention-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vbg-space-2);
+  padding: var(--vbg-space-4);
+  background: var(--vbg-surface-secondary);
+  border: 1px solid var(--vbg-border-default);
+  border-left: 3px solid var(--vbg-color-error);
+  border-radius: var(--vbg-radius-small);
+}
+
+.vbg-custom-attention-title {
+  margin: 0;
+  font-size: var(--vbg-type-compact);
+  font-weight: var(--vbg-weight-semibold);
+  color: var(--vbg-text-primary);
+}
+
+.vbg-custom-attention-body {
+  max-width: 78ch;
+  margin: 0;
+  font-size: var(--vbg-type-compact);
+  line-height: 1.6;
+  color: var(--vbg-text-secondary);
+}
+
 .vbg-custom-row-toggle {
   padding: 2px var(--vbg-space-2);
   font-family: inherit;
