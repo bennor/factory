@@ -6,13 +6,19 @@ import { withEve } from "eve/vercel";
  * GitHub webhooks at `/eve/v1/github`) to the agent before anything reaches
  * the web service.
  */
-export const config = withEve({
+export default await withEve({
+  routes: [
+    {
+      destination: { service: "web", type: "service" },
+      src: "^(.*)$",
+    },
+  ],
   services: {
     web: {
-      buildCommand: "pnpm exec next build --webpack",
-      entrypoint: "apps/web",
+      buildCommand:
+        "node ../../node_modules/next/dist/bin/next build --webpack",
       framework: "nextjs",
-      routePrefix: "/",
+      root: "apps/web",
     },
   },
 });
