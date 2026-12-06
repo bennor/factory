@@ -135,6 +135,7 @@ export async function factoryInit(
     [
       `git config --global --add safe.directory /workspace && git config --global --add safe.directory /workspace/repo && git config --global user.name "${identity.name}" && git config --global user.email "${identity.email}"`,
       ...(installScriptsBlocked() ? [INSTALL_SCRIPTS_OFF_COMMAND] : []),
+      "rm -rf /workspace/repo",
     ].join(" && ")
   );
 

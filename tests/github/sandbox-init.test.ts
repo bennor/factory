@@ -133,7 +133,7 @@ describe("factoryInit: a station's checkout", () => {
     // Without the safe.directory entries every git command in the session
     // dies on "dubious ownership": the checkout belongs to the builder uid.
     expect(steps[0]?.kind === "run" && steps[0].command).toBe(
-      `git config --global --add safe.directory /workspace && git config --global --add safe.directory /workspace/repo && git config --global user.name "foreman[bot]" && git config --global user.email "foreman[bot]@users.noreply.github.com" && ${INSTALL_SCRIPTS_OFF_COMMAND}`
+      `git config --global --add safe.directory /workspace && git config --global --add safe.directory /workspace/repo && git config --global user.name "foreman[bot]" && git config --global user.email "foreman[bot]@users.noreply.github.com" && ${INSTALL_SCRIPTS_OFF_COMMAND} && rm -rf /workspace/repo`
     );
     expect(steps[1]).toEqual({
       kind: "policy",
@@ -243,7 +243,9 @@ describe("factoryInit: a station's checkout", () => {
       step.kind === "run" ? [step.command] : []
     );
     expect(commands.join("\n")).not.toContain("ignore-scripts");
-    expect(commands[0]).toMatch(/user\.email "[^"]+"$/);
+    expect(commands[0]).toMatch(
+      /user\.email "[^"]+" && rm -rf \/workspace\/repo$/
+    );
   });
 
   test("without a setup command, only git config, clone, and base AGENTS.md copy run", async () => {
