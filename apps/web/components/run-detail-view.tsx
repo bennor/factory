@@ -509,7 +509,11 @@ export function RunDetailView({
                 <img
                   alt={shot.caption}
                   height={800}
-                  src={`/api/evidence?url=${encodeURIComponent(shot.url)}`}
+                  src={
+                    shot.url.includes(".private.blob.")
+                      ? `/api/evidence?url=${encodeURIComponent(shot.url)}`
+                      : shot.url
+                  }
                   width={1280}
                 />
                 <figcaption className="vbg-caption">

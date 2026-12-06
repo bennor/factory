@@ -32,6 +32,7 @@ export interface ScreenshotUploadDependencies {
       readonly access: "public" | "private";
       readonly addRandomSuffix: false;
       readonly contentType: "image/png";
+      readonly token?: string;
     }
   ) => Promise<{ readonly url: string }>;
 }
@@ -96,6 +97,9 @@ export async function uploadScreenshotEvidence(
   const upload =
     deps.putBlob ?? ((key, body, options) => put(key, body, options));
 
+  const evidenceToken =
+    process.env.EVIDENCE_READ_WRITE_TOKEN ??
+    process.env.EVIDENCE_BLOB_READ_WRITE_TOKEN;
   const preferredAccess =
     process.env.FACTORY_EVIDENCE_BLOB_ACCESS === "private"
       ? "private"
@@ -107,6 +111,7 @@ export async function uploadScreenshotEvidence(
       access: preferredAccess,
       addRandomSuffix: false,
       contentType: "image/png",
+      ...(evidenceToken ? { token: evidenceToken } : {}),
     });
   } catch (error) {
     if (preferredAccess === "private") {

@@ -78,6 +78,49 @@ describe("screenshot evidence validation", () => {
     expect(result.url).toContain("evidence/sess_private/root-");
   });
 
+  test("uses dedicated EVIDENCE_READ_WRITE_TOKEN for public PR screenshots when configured", async () => {
+    const previous = process.env.EVIDENCE_READ_WRITE_TOKEN;
+    process.env.EVIDENCE_READ_WRITE_TOKEN = "vercel_blob_rw_public_evidence";
+    try {
+      const seenOptions: { access: string; token?: string }[] = [];
+      const putBlob = vi.fn(
+        async (
+          pathname: string,
+          _body: Buffer,
+          options: {
+            readonly access: "public" | "private";
+            readonly token?: string;
+          }
+        ) => {
+          seenOptions.push({ access: options.access, token: options.token });
+          return { url: `https://public.blob.vercel-storage.com/${pathname}` };
+        }
+      );
+
+      const result = await uploadScreenshotEvidence(
+        {
+          caption: "Public PR screenshot",
+          path: "/tmp/home.png",
+          rootSessionId: "sess_public",
+          route: "/",
+          sandbox: { readBinaryFile: async () => VALID_PNG },
+        },
+        { putBlob }
+      );
+
+      expect(seenOptions).toEqual([
+        { access: "public", token: "vercel_blob_rw_public_evidence" },
+      ]);
+      expect(result.url).toContain("https://public.blob.vercel-storage.com/");
+    } finally {
+      if (previous === undefined) {
+        delete process.env.EVIDENCE_READ_WRITE_TOKEN;
+      } else {
+        process.env.EVIDENCE_READ_WRITE_TOKEN = previous;
+      }
+    }
+  });
+
   test("rejects oversized or non-PNG files", async () => {
     const big = new Uint8Array(MAX_SCREENSHOT_BYTES + 1);
     big.set(VALID_PNG, 0);
