@@ -11,7 +11,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const data = await loadDashboardRuns();
+  const forceSync = request.nextUrl.searchParams.get("force") === "1";
+  const data = await loadDashboardRuns({ forceSync });
   return NextResponse.json(data, {
     headers: { "Cache-Control": "no-store" },
   });

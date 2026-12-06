@@ -12,6 +12,7 @@ import {
   bindTarget,
   updatePinnedBranch,
 } from "../lib/factory/steps/bind-target.js";
+import { isIssueStillOpen } from "../lib/factory/steps/check-issue-open.js";
 import { cleanupRun } from "../lib/factory/steps/cleanup.js";
 import { publishDraftPr } from "../lib/factory/steps/publish-pr.js";
 import {
@@ -80,6 +81,52 @@ const passReviewEntry = (
   headSha,
   pass,
 });
+
+class IssueClosedAbort extends Error {
+  constructor() {
+    super("Issue closed during run");
+    this.name = "IssueClosedAbort";
+  }
+}
+
+function mapCancelledError(
+  error: unknown,
+  repo: string,
+  targetId: number
+): FactoryWorkflowOutcome {
+  if (error instanceof IssueClosedAbort) {
+    return {
+      outcome: "cancelled",
+      reason: error.message,
+      repo,
+      targetId,
+    };
+  }
+  throw error;
+}
+
+async function ensureIssueOpen(
+  runId: string,
+  repoFullName: string,
+  issueNumber: number
+): Promise<void> {
+  const open = await isIssueStillOpen(repoFullName, issueNumber);
+  if (open) {
+    return;
+  }
+  const now = new Date().toISOString();
+  await recordRunUpdate(runId, {
+    appendEvent: {
+      at: now,
+      detail: `Issue #${issueNumber} closed; stopping active run`,
+      stage: "done",
+    },
+    completedAt: now,
+    stage: "done",
+    status: "cancelled",
+  });
+  throw new IssueClosedAbort();
+}
 
 const nextFindings = (review: ReviewerOutput, headSha: string) =>
   review.reviewed_sha === headSha
@@ -234,6 +281,7 @@ export default defineWorkflowTool({
 
       let research: ResearcherOutput | null = null;
       if (triage.needs_research) {
+        await ensureIssueOpen(runId, target.repo.fullName, target.targetId);
         const res = await ctx
           .agent("researcher")
           .send(
@@ -268,6 +316,7 @@ export default defineWorkflowTool({
         });
       }
 
+      await ensureIssueOpen(runId, target.repo.fullName, target.targetId);
       const analystRes = await ctx
         .agent("analyst")
         .send(
@@ -303,6 +352,7 @@ export default defineWorkflowTool({
       let priorFindings: readonly string[] = [];
       for (let pass = 1; pass <= MAX_IMPLEMENTER_PASSES; pass += 1) {
         // biome-ignore lint/performance/noAwaitInLoops: each revision pass depends on findings from the previous pass
+        await ensureIssueOpen(runId, target.repo.fullName, target.targetId);
         await recordRunUpdate(runId, {
           passes: pass,
           stage: "implementer",
@@ -354,6 +404,7 @@ export default defineWorkflowTool({
           priorFindings = diffGate.violations;
           continue;
         }
+        await ensureIssueOpen(runId, target.repo.fullName, target.targetId);
 
         const revRes = await ctx.agent("reviewer").send(
           buildReviewerMessage({
@@ -376,6 +427,7 @@ export default defineWorkflowTool({
           review.verdict === "approve" &&
           review.reviewed_sha === diffGate.headSha
         ) {
+          await ensureIssueOpen(runId, target.repo.fullName, target.targetId);
           const published = await publishDraftPr({
             analyst,
             baseBranch: target.baseBranch,
@@ -469,6 +521,8 @@ export default defineWorkflowTool({
         repo: target.repo.fullName,
         targetId: target.targetId,
       };
+    } catch (error) {
+      return mapCancelledError(error, target.repo.fullName, target.targetId);
     } finally {
       await cleanupRun(target);
     }

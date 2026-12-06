@@ -383,6 +383,48 @@
   opacity: 0.6;
 }
 
+.vbg-custom-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vbg-space-2);
+  align-items: center;
+}
+
+.vbg-custom-confirm-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--vbg-space-2);
+  align-items: center;
+}
+
+.vbg-custom-danger-btn {
+  height: 34px;
+  padding: 0 var(--vbg-space-3);
+  font-family: inherit;
+  font-size: var(--vbg-type-metadata);
+  font-weight: var(--vbg-weight-medium);
+  color: var(--vbg-color-error);
+  cursor: pointer;
+  background: var(--vbg-surface-primary);
+  border: 1px solid var(--vbg-border-default);
+  border-radius: var(--vbg-radius-small);
+}
+
+.vbg-custom-danger-btn:hover {
+  border-color: var(--vbg-color-error);
+}
+
+.vbg-custom-danger-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.vbg-custom-btn-sm {
+  height: 26px;
+  padding: 0 var(--vbg-space-2);
+  font-size: var(--vbg-type-caption);
+}
+
 /* Integrated section headers inside the framed board surface. */
 .vbg-custom-group-band {
   display: flex;

@@ -68,8 +68,67 @@ function groupMetaFor(
   return { key: type, label: type, order: 0 };
 }
 
-function WorkItemRow({ item }: { readonly item: WorkItem }) {
+function WorkItemDeleteControl({
+  confirming,
+  deleting,
+  onCancel,
+  onConfirm,
+  onPrompt,
+  totalRuns,
+}: {
+  readonly confirming: boolean;
+  readonly deleting: boolean;
+  readonly onCancel: () => void;
+  readonly onConfirm: () => void;
+  readonly onPrompt: () => void;
+  readonly totalRuns: number;
+}) {
+  if (!confirming) {
+    return (
+      <button
+        className="vbg-custom-history-btn"
+        onClick={onPrompt}
+        type="button"
+      >
+        Delete
+      </button>
+    );
+  }
+  const countLabel = totalRuns === 1 ? "run" : `${totalRuns} runs`;
+  return (
+    <div className="vbg-custom-confirm-group">
+      <button
+        className="vbg-custom-danger-btn vbg-custom-btn-sm"
+        disabled={deleting}
+        onClick={onConfirm}
+        type="button"
+      >
+        {deleting ? "Deleting..." : `Delete ${countLabel}`}
+      </button>
+      <button
+        className="vbg-custom-row-toggle"
+        disabled={deleting}
+        onClick={onCancel}
+        type="button"
+      >
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+function WorkItemRow({
+  item,
+  onDeletedIds,
+}: {
+  readonly item: WorkItem;
+  readonly onDeletedIds: (ids: readonly string[]) => void;
+}) {
   const [expanded, setExpanded] = useState(false);
+  const [confirmingIssueDelete, setConfirmingIssueDelete] = useState(false);
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
   const { latest, runs } = item;
   const meta = displayRunStatus(latest);
   const previewUrl = firstReadyPreviewUrl(latest);
@@ -88,7 +147,44 @@ function WorkItemRow({ item }: { readonly item: WorkItem }) {
     setExpanded((prev) => !prev);
   }, []);
 
+  const deleteRunIds = useCallback(
+    async (ids: readonly string[]) => {
+      setDeletingIds(new Set(ids));
+      try {
+        const results = await Promise.all(
+          ids.map(async (id) => {
+            const res = await fetch(`/api/runs/${encodeURIComponent(id)}`, {
+              method: "DELETE",
+            });
+            return res.ok ? id : null;
+          })
+        );
+        const removed = results.filter((id): id is string => id !== null);
+        if (removed.length > 0) {
+          onDeletedIds(removed);
+        }
+      } finally {
+        setDeletingIds(new Set());
+        setConfirmingIssueDelete(false);
+      }
+    },
+    [onDeletedIds]
+  );
+
+  const handlePromptDelete = useCallback(() => {
+    setConfirmingIssueDelete(true);
+  }, []);
+
+  const handleCancelDelete = useCallback(() => {
+    setConfirmingIssueDelete(false);
+  }, []);
+
+  const handleConfirmIssueDelete = useCallback(() => {
+    deleteRunIds(runs.map((r) => r.id)).catch(() => undefined);
+  }, [deleteRunIds, runs]);
+
   const totalRuns = runs.length;
+  const isDeleting = deletingIds.size > 0;
 
   return (
     <article className="vbg-custom-item">
@@ -178,6 +274,14 @@ function WorkItemRow({ item }: { readonly item: WorkItem }) {
           <span className="vbg-custom-subline vbg-mono vbg-numeric">
             Updated {formatShortTime(latest.updatedAt)}
           </span>
+          <WorkItemDeleteControl
+            confirming={confirmingIssueDelete}
+            deleting={isDeleting}
+            onCancel={handleCancelDelete}
+            onConfirm={handleConfirmIssueDelete}
+            onPrompt={handlePromptDelete}
+            totalRuns={totalRuns}
+          />
         </div>
       </div>
 
@@ -264,10 +368,11 @@ export function TaskBoard({
   const [includeCompleted, setIncludeCompleted] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (force = false) => {
     setRefreshing(true);
     try {
-      const response = await fetch("/api/runs", { cache: "no-store" });
+      const url = force ? "/api/runs?force=1" : "/api/runs";
+      const response = await fetch(url, { cache: "no-store" });
       if (response.ok) {
         const payload = (await response.json()) as {
           readonly runs?: readonly RunRecord[];
@@ -279,6 +384,11 @@ export function TaskBoard({
     } finally {
       setRefreshing(false);
     }
+  }, []);
+
+  const handleDeletedIds = useCallback((ids: readonly string[]) => {
+    const removed = new Set(ids);
+    setRuns((prev) => prev.filter((run) => !removed.has(run.id)));
   }, []);
 
   const handleGroupClick = useCallback(
@@ -317,7 +427,7 @@ export function TaskBoard({
   }, []);
 
   const handleRefreshClick = useCallback(() => {
-    refresh().catch(() => undefined);
+    refresh(true).catch(() => undefined);
   }, [refresh]);
 
   useEffect(() => {
@@ -586,7 +696,11 @@ export function TaskBoard({
               </div>
               <div>
                 {group.items.map((item) => (
-                  <WorkItemRow item={item} key={item.key} />
+                  <WorkItemRow
+                    item={item}
+                    key={item.key}
+                    onDeletedIds={handleDeletedIds}
+                  />
                 ))}
               </div>
             </div>

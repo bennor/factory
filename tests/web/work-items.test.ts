@@ -153,8 +153,18 @@ describe("work-items grouping and pipeline progress", () => {
     };
     expect(isCompletedRun(closedPr)).toBe(true);
     expect(displayRunStatus(closedPr)).toMatchObject({
-      groupLabel: "Closed",
-      label: "Closed",
+      groupLabel: "Cancelled",
+      label: "Cancelled",
+    });
+
+    const cancelledRun = {
+      ...base,
+      status: "cancelled" as const,
+    };
+    expect(isCompletedRun(cancelledRun)).toBe(true);
+    expect(displayRunStatus(cancelledRun)).toMatchObject({
+      groupLabel: "Cancelled",
+      label: "Cancelled",
     });
   });
 });

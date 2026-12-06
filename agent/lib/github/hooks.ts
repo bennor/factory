@@ -7,6 +7,7 @@ import {
   type GitHubIssueEvent,
 } from "eve/channels/github";
 import { FACTORY_BRANCH_PREFIX, FACTORY_LABEL } from "../constants.js";
+import { cancelOpenRunsForIssue } from "../factory/run-status.js";
 import { isAllowedRepo } from "../repos.js";
 import {
   stampAutonomous,
@@ -213,6 +214,10 @@ export const onIssue = async (
   issue: GitHubIssueEvent
 ): Promise<GitHubInboundResult> => {
   if (!isAllowedRepo(ctx.repository.fullName)) {
+    return null;
+  }
+  if (issue.action === "closed") {
+    await cancelOpenRunsForIssue(ctx.repository.fullName, issue.issueNumber);
     return null;
   }
   const { labels } = issue.raw as {

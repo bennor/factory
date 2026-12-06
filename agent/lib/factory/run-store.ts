@@ -1,4 +1,4 @@
-import { get, list, put } from "@vercel/blob";
+import { del, get, list, put } from "@vercel/blob";
 import {
   applyRunPatch,
   isSafeRunId,
@@ -382,4 +382,41 @@ export function resetRunMemory(): void {
   memoryRuns.clear();
   memorySessions.clear();
   memoryStations.clear();
+}
+
+/** Delete a run record and any isolated subagent station blobs for that run. */
+export async function deleteRun(id: string): Promise<boolean> {
+  if (!isSafeRunId(id)) {
+    return false;
+  }
+  if (!useBlobStorage()) {
+    const existed = memoryRuns.delete(id);
+    memoryStations.delete(id);
+    return existed;
+  }
+
+  const urlsToDelete: string[] = [runKey(id)];
+  try {
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: paginated Vercel Blob listing
+      const res = await list({
+        cursor,
+        limit: 100,
+        prefix: `${STATIONS_PREFIX}${id}/`,
+      });
+      for (const blob of res.blobs) {
+        urlsToDelete.push(blob.pathname);
+      }
+      if (!(res.hasMore && res.cursor)) {
+        break;
+      }
+      ({ cursor } = res);
+    }
+  } catch {
+    // Best-effort cleanup of station blobs; still delete the primary run blob.
+  }
+
+  await del(urlsToDelete);
+  return true;
 }

@@ -10,6 +10,7 @@ export type RunStatus =
   | "awaiting_review"
   | "needs_clarification"
   | "completed"
+  | "cancelled"
   | "rejected"
   | "exhausted"
   | "failed";

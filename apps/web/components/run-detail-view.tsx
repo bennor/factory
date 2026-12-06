@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type {
   RunChecks,
@@ -520,11 +521,14 @@ export function RunDetailView({
   readonly initialSiblings: readonly RunRecord[];
   readonly initialStatus: RunStatusView;
 }) {
+  const router = useRouter();
   const [record, setRecord] = useState<RunRecord>(initialRecord);
   const [siblings, setSiblings] =
     useState<readonly RunRecord[]>(initialSiblings);
   const [status, setStatus] = useState<RunStatusView>(initialStatus);
   const [refreshing, setRefreshing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -560,6 +564,35 @@ export function RunDetailView({
     refresh().catch(() => undefined);
   }, [refresh]);
 
+  const handleDeletePrompt = useCallback(() => {
+    setConfirmingDelete(true);
+  }, []);
+
+  const handleDeleteCancel = useCallback(() => {
+    setConfirmingDelete(false);
+  }, []);
+
+  const handleDeleteConfirm = useCallback(async () => {
+    setDeleting(true);
+    try {
+      const response = await fetch(
+        `/api/runs/${encodeURIComponent(record.id)}`,
+        { method: "DELETE" }
+      );
+      if (response.ok) {
+        router.push("/");
+        router.refresh();
+      }
+    } finally {
+      setDeleting(false);
+      setConfirmingDelete(false);
+    }
+  }, [record.id, router]);
+
+  const handleDeleteClick = useCallback(() => {
+    handleDeleteConfirm().catch(() => undefined);
+  }, [handleDeleteConfirm]);
+
   useEffect(() => {
     if (record.status !== "running") {
       return;
@@ -571,12 +604,17 @@ export function RunDetailView({
   }, [record.status, refresh]);
 
   const effectivePr = status.pullRequest ?? record.pr;
+  let effectiveStatus = record.status;
+  if (effectivePr && effectivePr.state !== "open") {
+    effectiveStatus =
+      effectivePr.state === "merged" ? "completed" : "cancelled";
+  }
   const effectiveRecord: RunRecord =
     effectivePr && effectivePr !== record.pr
       ? {
           ...record,
           pr: effectivePr,
-          status: effectivePr.state === "open" ? record.status : "completed",
+          status: effectiveStatus,
         }
       : record;
   const displayStatus = displayRunStatus(effectiveRecord);
@@ -599,14 +637,45 @@ export function RunDetailView({
             <Link className="vbg-custom-link" href="/">
               ← All runs
             </Link>
-            <button
-              className="vbg-custom-action-btn"
-              disabled={refreshing}
-              onClick={handleRefreshClick}
-              type="button"
-            >
-              {refreshLabel}
-            </button>
+            <div className="vbg-custom-detail-actions">
+              {confirmingDelete ? (
+                <div className="vbg-custom-confirm-group">
+                  <span className="vbg-meta">Delete this run?</span>
+                  <button
+                    className="vbg-custom-danger-btn"
+                    disabled={deleting}
+                    onClick={handleDeleteClick}
+                    type="button"
+                  >
+                    {deleting ? "Deleting..." : "Confirm delete"}
+                  </button>
+                  <button
+                    className="vbg-custom-action-btn"
+                    disabled={deleting}
+                    onClick={handleDeleteCancel}
+                    type="button"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  className="vbg-custom-danger-btn"
+                  onClick={handleDeletePrompt}
+                  type="button"
+                >
+                  Delete run
+                </button>
+              )}
+              <button
+                className="vbg-custom-action-btn"
+                disabled={refreshing}
+                onClick={handleRefreshClick}
+                type="button"
+              >
+                {refreshLabel}
+              </button>
+            </div>
           </div>
 
           <div className="vbg-flow">

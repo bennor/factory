@@ -132,6 +132,12 @@ export type FactoryWorkflowOutcome =
       readonly targetId: number;
     }
   | {
+      readonly outcome: "cancelled";
+      readonly reason: string;
+      readonly repo: string;
+      readonly targetId: number;
+    }
+  | {
       readonly existingPrUrl: string;
       readonly outcome: "existing_draft_pr";
       readonly repo: string;

@@ -132,7 +132,9 @@ export function isMockDataMode(): boolean {
   return process.env.FACTORY_DASHBOARD_DATA === "mock";
 }
 
-export async function loadDashboardRuns(): Promise<{
+export async function loadDashboardRuns(options?: {
+  readonly forceSync?: boolean;
+}): Promise<{
   readonly allowedRepos: readonly string[];
   readonly isMock: boolean;
   readonly runs: readonly RunRecord[];
@@ -147,7 +149,9 @@ export async function loadDashboardRuns(): Promise<{
     };
   }
   const { runs: rawRuns, truncated } = await listRuns(100);
-  const runs = await syncOpenPullRequestStates(rawRuns).catch(() => rawRuns);
+  const runs = await syncOpenPullRequestStates(rawRuns, {
+    force: options?.forceSync,
+  }).catch(() => rawRuns);
   return {
     allowedRepos: ALLOWED_REPO_LIST.map((r) => r.fullName),
     isMock: false,
@@ -206,16 +210,18 @@ export async function loadDashboardRunDetail(id: string): Promise<{
     runUrl: record.runUrl,
     skippedPreviews: [],
   };
+  const refreshed = (await readRun(id)) ?? record;
   const updatedRecord: RunRecord =
     status.pullRequest && status.pullRequest.state !== "open"
       ? {
-          ...record,
-          completedAt: record.completedAt ?? new Date().toISOString(),
+          ...refreshed,
+          completedAt: refreshed.completedAt ?? new Date().toISOString(),
           pr: status.pullRequest,
           stage: "done",
-          status: "completed",
+          status:
+            status.pullRequest.state === "merged" ? "completed" : "cancelled",
         }
-      : record;
+      : refreshed;
   return {
     isMock: false,
     record: updatedRecord,

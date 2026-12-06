@@ -103,6 +103,35 @@ export function groupRunsByIssue(runs: readonly RunRecord[]): WorkItem[] {
 
 const FAILED_STATUSES = new Set<RunStatus>(["exhausted", "failed", "rejected"]);
 
+function stepStateForIndex(params: {
+  readonly currentIdx: number;
+  readonly index: number;
+  readonly isAwaitingHuman: boolean;
+  readonly isCancelled: boolean;
+  readonly isComplete: boolean;
+  readonly isFailed: boolean;
+}): StepState {
+  if (params.isComplete) {
+    return "done";
+  }
+  if (params.isCancelled) {
+    return params.index < Math.min(params.currentIdx, 4) ? "done" : "pending";
+  }
+  if (params.isAwaitingHuman) {
+    return params.index < 4 ? "done" : "active";
+  }
+  if (params.index < params.currentIdx) {
+    return "done";
+  }
+  if (
+    params.index === params.currentIdx ||
+    (params.isFailed && params.currentIdx >= 5 && params.index === 3)
+  ) {
+    return params.isFailed ? "failed" : "active";
+  }
+  return "pending";
+}
+
 /** Compute the 5-step geometric pipeline state for a run. */
 export function pipelineProgress(run: RunRecord): readonly PipelineStep[] {
   if (run.status === "needs_clarification") {
@@ -114,33 +143,24 @@ export function pipelineProgress(run: RunRecord): readonly PipelineStep[] {
   }
 
   const currentIdx = STAGE_INDEX[run.stage] ?? 0;
-  const isComplete = isCompletedRun(run);
-  const isAwaitingHuman = !isComplete && run.status === "awaiting_review";
+  const isCancelled = run.status === "cancelled" || run.pr?.state === "closed";
+  const isComplete = !isCancelled && isCompletedRun(run);
+  const isAwaitingHuman =
+    !(isComplete || isCancelled) && run.status === "awaiting_review";
   const isFailed = FAILED_STATUSES.has(run.status);
 
-  return PIPELINE_STEPS.map((step, index) => {
-    if (isComplete) {
-      return { key: step.key, label: step.label, state: "done" };
-    }
-    if (isAwaitingHuman) {
-      return {
-        key: step.key,
-        label: step.label,
-        state: index < 4 ? "done" : "active",
-      };
-    }
-    if (index < currentIdx) {
-      return { key: step.key, label: step.label, state: "done" };
-    }
-    if (index === currentIdx || (isFailed && currentIdx >= 5 && index === 3)) {
-      return {
-        key: step.key,
-        label: step.label,
-        state: isFailed ? "failed" : "active",
-      };
-    }
-    return { key: step.key, label: step.label, state: "pending" };
-  });
+  return PIPELINE_STEPS.map((step, index) => ({
+    key: step.key,
+    label: step.label,
+    state: stepStateForIndex({
+      currentIdx,
+      index,
+      isAwaitingHuman,
+      isCancelled,
+      isComplete,
+      isFailed,
+    }),
+  }));
 }
 
 export function taskTypeLabel(run: RunRecord): string {
@@ -150,12 +170,12 @@ export function taskTypeLabel(run: RunRecord): string {
   return run.triage?.type ?? "untriaged";
 }
 
-/** True when a run has finished or its associated PR has been merged or closed. */
+/** True when a run has finished, been cancelled, or its associated PR has been merged or closed. */
 export function isCompletedRun(run: RunRecord): boolean {
   if (run.pr && run.pr.state !== "open") {
     return true;
   }
-  return run.status === "completed";
+  return run.status === "completed" || run.status === "cancelled";
 }
 
 export interface DisplayStatus {
@@ -175,11 +195,11 @@ export function displayRunStatus(run: RunRecord): DisplayStatus {
       order: 3,
     };
   }
-  if (run.pr?.state === "closed") {
+  if (run.status === "cancelled" || run.pr?.state === "closed") {
     return {
       dot: "vbg-custom-dot-muted",
-      groupLabel: "Closed",
-      label: "Closed",
+      groupLabel: "Cancelled",
+      label: "Cancelled",
       order: 3,
     };
   }

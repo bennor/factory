@@ -15,6 +15,7 @@ import {
   newRunRecord,
 } from "#lib/factory/run-record.js";
 import {
+  deleteRun,
   listRuns,
   listStationRuns,
   patchRun,
@@ -178,6 +179,9 @@ describe("run-record and run-store", () => {
       "implementer",
       "reviewer",
     ]);
+
+    expect(await deleteRun(run.id)).toBe(true);
+    expect(await readRun(run.id)).toBeNull();
   });
 
   test("rejects traversal run ids", () => {
