@@ -14,6 +14,7 @@ import { MODELS } from "../../../agent/lib/models.js";
 import { displayRunStatus } from "../lib/work-items.js";
 import { PipelineBar } from "./pipeline-bar.js";
 import { SubagentRunsTable } from "./subagent-runs-table.js";
+import { VisualGallery } from "./visual-gallery.js";
 
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);
@@ -243,11 +244,77 @@ function LinkStrip({
   );
 }
 
+const SENTENCE_END = /[.!?]$/;
+const STRAY_BACKTICKS = /`/g;
+const UNDERSCORES = /_/g;
+
+function cleanSummaryText(text: string): string {
+  return text.replace(STRAY_BACKTICKS, "").trim();
+}
+
+function isCompleteSummary(text: string): boolean {
+  const cleaned = cleanSummaryText(text);
+  return cleaned.length >= 24 && SENTENCE_END.test(cleaned);
+}
+
+function mergeStepSummariesWithFallback(
+  record: RunRecord
+): readonly RunStepSummary[] {
+  const fallback = buildFallbackStepSummaries(record);
+  const generated = record.stepSummaries ?? [];
+  if (generated.length === 0) {
+    return fallback;
+  }
+  const fallbackByKey = new Map(fallback.map((item) => [item.key, item]));
+  const seen = new Set<string>();
+  const merged: RunStepSummary[] = [];
+  for (const item of generated) {
+    seen.add(item.key);
+    const cleaned = cleanSummaryText(item.summary);
+    if (isCompleteSummary(cleaned)) {
+      merged.push({ ...item, summary: cleaned });
+    } else {
+      const fb = fallbackByKey.get(item.key);
+      if (fb) {
+        merged.push(fb);
+      }
+    }
+  }
+  for (const fb of fallback) {
+    if (!seen.has(fb.key)) {
+      merged.push(fb);
+    }
+  }
+  return merged;
+}
+
+function formatVerdictLabel(verdict: string | undefined): string {
+  if (verdict === "approve") {
+    return "Approved";
+  }
+  if (verdict === "request_changes") {
+    return "Changes requested";
+  }
+  if (verdict === "reject") {
+    return "Rejected";
+  }
+  return "Pending";
+}
+
+function capitalizeWord(value: string): string {
+  if (!value) {
+    return value;
+  }
+  return (
+    value.charAt(0).toUpperCase() + value.slice(1).replace(UNDERSCORES, " ")
+  );
+}
+
 function diffGateValue(record: RunRecord): string {
   if (!record.diffGate) {
     return "Pending";
   }
-  return record.diffGate.passed ? "Pass" : "Failed";
+  return record.diffGate.passed ? "Passed" : "Failed";
 }
 
 function SummaryMetricsGrid({ record }: { readonly record: RunRecord }) {
@@ -258,44 +325,46 @@ function SummaryMetricsGrid({ record }: { readonly record: RunRecord }) {
   const criteria = latestReview?.criteriaResults ?? [];
   const passedCount = criteria.filter((c) => c.pass).length;
   return (
-    <div className="vbg-custom-kpi-grid">
-      <div className="vbg-custom-kpi-cell">
-        <p className="vbg-custom-kpi-label">Triage</p>
-        <p className="vbg-custom-kpi-value">
-          {record.triage?.type ?? record.mode}
-        </p>
-        <p className="vbg-custom-kpi-detail">
+    <div className="vbg-custom-summary-strip">
+      <div className="vbg-custom-summary-stat">
+        <span className="vbg-label">Triage</span>
+        <span className="vbg-custom-summary-stat-val">
+          {capitalizeWord(record.triage?.type ?? record.mode)}
+        </span>
+        <span className="vbg-meta">
           {record.triage
-            ? `${record.triage.priority} · ${record.triage.complexity}`
+            ? `${record.triage.priority} priority · ${record.triage.complexity}`
             : "Pending triage"}
-        </p>
+        </span>
       </div>
-      <div className="vbg-custom-kpi-cell">
-        <p className="vbg-custom-kpi-label">Diff gate</p>
-        <p className="vbg-custom-kpi-value">{diffGateValue(record)}</p>
-        <p className="vbg-custom-kpi-detail vbg-mono">
+      <div className="vbg-custom-summary-stat">
+        <span className="vbg-label">Diff gate</span>
+        <span className="vbg-custom-summary-stat-val">
+          {diffGateValue(record)}
+        </span>
+        <span className="vbg-meta vbg-mono">
           {record.diffGate
             ? `${record.diffGate.filesChanged} files · ${record.diffGate.headSha.slice(0, 7)}`
             : `${record.passes} ${record.passes === 1 ? "pass" : "passes"}`}
-        </p>
+        </span>
       </div>
-      <div className="vbg-custom-kpi-cell">
-        <p className="vbg-custom-kpi-label">Review</p>
-        <p className="vbg-custom-kpi-value">
-          {latestReview?.verdict ?? "Pending"}
-        </p>
-        <p className="vbg-custom-kpi-detail">
+      <div className="vbg-custom-summary-stat">
+        <span className="vbg-label">Review</span>
+        <span className="vbg-custom-summary-stat-val">
+          {formatVerdictLabel(latestReview?.verdict)}
+        </span>
+        <span className="vbg-meta">
           {record.passes} {record.passes === 1 ? "pass" : "passes"} run
-        </p>
+        </span>
       </div>
-      <div className="vbg-custom-kpi-cell">
-        <p className="vbg-custom-kpi-label">Criteria passed</p>
-        <p className="vbg-custom-kpi-value">
+      <div className="vbg-custom-summary-stat">
+        <span className="vbg-label">Criteria passed</span>
+        <span className="vbg-custom-summary-stat-val vbg-mono">
           {criteria.length > 0
-            ? `${passedCount}/${criteria.length}`
+            ? `${passedCount} / ${criteria.length}`
             : "Pending"}
-        </p>
-        <p className="vbg-custom-kpi-detail">Independent check</p>
+        </span>
+        <span className="vbg-meta">Independent check</span>
       </div>
     </div>
   );
@@ -312,14 +381,10 @@ function attentionHeading(status: RunRecord["status"]): string {
 }
 
 function WorkSummarySection({ record }: { readonly record: RunRecord }) {
-  const hasGenerated =
-    record.stepSummaries !== undefined && record.stepSummaries.length > 0;
-  const stepSummaries = hasGenerated
-    ? (record.stepSummaries ?? [])
-    : buildFallbackStepSummaries(record);
-  const summaryModel = hasGenerated
-    ? (stepSummaries.find((s) => s.model)?.model ?? MODELS.summary)
-    : null;
+  const stepSummaries = mergeStepSummariesWithFallback(record);
+  const summaryModel =
+    record.stepSummaries?.find((s) => s.model && isCompleteSummary(s.summary))
+      ?.model ?? null;
   const blockingFindings = record.review?.blockingFindings ?? [];
   const diffViolations = record.diffGate?.violations ?? [];
 
@@ -333,58 +398,68 @@ function WorkSummarySection({ record }: { readonly record: RunRecord }) {
             : `stage ${record.stage}`}
         </span>
       </div>
-      <div className="vbg-custom-panel-body">
-        {record.error ? (
-          <div className="vbg-custom-attention-box" role="alert">
-            <p className="vbg-custom-attention-title">
-              {attentionHeading(record.status)}
-            </p>
-            <p className="vbg-custom-attention-body">{record.error}</p>
-          </div>
-        ) : null}
 
-        {stepSummaries.length > 0 ? (
-          <ol className="vbg-custom-step-summary-list">
-            {stepSummaries.map((item) => (
-              <li className="vbg-custom-step-summary-item" key={item.key}>
-                <span className="vbg-custom-station-tag vbg-mono">
-                  {item.station}
+      {record.error ||
+      blockingFindings.length > 0 ||
+      diffViolations.length > 0 ? (
+        <div className="vbg-custom-panel-body">
+          {record.error ? (
+            <div className="vbg-custom-attention-box" role="alert">
+              <p className="vbg-custom-attention-title">
+                {attentionHeading(record.status)}
+              </p>
+              <p className="vbg-custom-attention-body">{record.error}</p>
+            </div>
+          ) : null}
+
+          {blockingFindings.length > 0 ? (
+            <div className="vbg-flow">
+              <h3 className="vbg-heading-16">Latest blocking findings</h3>
+              <ul className="vbg-custom-ordered">
+                {blockingFindings.map((finding) => (
+                  <li key={finding}>{finding}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {diffViolations.length > 0 ? (
+            <div className="vbg-flow">
+              <h3 className="vbg-heading-16">Diff gate violations</h3>
+              <ul className="vbg-custom-ordered">
+                {diffViolations.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {stepSummaries.length > 0 ? (
+        <ol className="vbg-custom-step-ledger">
+          {stepSummaries.map((item, index) => (
+            <li className="vbg-custom-step-ledger-row" key={item.key}>
+              <div className="vbg-custom-step-ledger-label">
+                <span className="vbg-custom-step-index vbg-mono">
+                  {String(index + 1).padStart(2, "0")}
                 </span>
-                <p className="vbg-custom-summary-text">{item.summary}</p>
-              </li>
-            ))}
-          </ol>
-        ) : (
+                <span className="vbg-custom-step-station">{item.station}</span>
+              </div>
+              <p className="vbg-custom-step-ledger-body">{item.summary}</p>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="vbg-custom-panel-body">
           <p className="vbg-custom-summary-text">
             Run is currently in stage {record.stage}. Step summaries appear here
             as each station completes.
           </p>
-        )}
+        </div>
+      )}
 
-        {blockingFindings.length > 0 ? (
-          <div className="vbg-flow">
-            <h3 className="vbg-heading-16">Latest blocking findings</h3>
-            <ul className="vbg-custom-ordered">
-              {blockingFindings.map((finding) => (
-                <li key={finding}>{finding}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {diffViolations.length > 0 ? (
-          <div className="vbg-flow">
-            <h3 className="vbg-heading-16">Diff gate violations</h3>
-            <ul className="vbg-custom-ordered">
-              {diffViolations.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        <SummaryMetricsGrid record={record} />
-      </div>
+      <SummaryMetricsGrid record={record} />
     </section>
   );
 }
@@ -609,40 +684,7 @@ export function RunDetailView({
         stationRuns={effectiveRecord.stationRuns ?? []}
       />
       <ChecksSection checks={status.checks} />
-
-      {record.screenshots.length > 0 ? (
-        <section className="vbg-custom-panel">
-          <div className="vbg-custom-panel-head">
-            <h2 className="vbg-custom-panel-title">Visual verification</h2>
-            <span className="vbg-custom-group-count vbg-mono">
-              {record.screenshots.length}{" "}
-              {record.screenshots.length === 1 ? "screenshot" : "screenshots"}
-            </span>
-          </div>
-          <div className="vbg-custom-panel-body">
-            <div className="vbg-custom-screenshots">
-              {record.screenshots.map((shot) => (
-                <figure className="vbg-custom-figure" key={shot.url}>
-                  <img
-                    alt={shot.caption}
-                    height={800}
-                    src={
-                      shot.url.includes(".private.blob.")
-                        ? `/api/evidence?url=${encodeURIComponent(shot.url)}`
-                        : shot.url
-                    }
-                    width={1280}
-                  />
-                  <figcaption className="vbg-caption">
-                    <span className="vbg-mono">{shot.route}</span> ·{" "}
-                    {shot.caption}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          </div>
-        </section>
-      ) : null}
+      <VisualGallery screenshots={record.screenshots} />
 
       <section className="vbg-custom-panel">
         <div className="vbg-custom-panel-head">
