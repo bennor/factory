@@ -156,11 +156,11 @@ const coreQuestions = {
   actionable: {
     criteria: {
       false:
-        "Key facts are missing: what to change, where, or what the expected result is.",
-      true: "A competent engineer could start work from this text alone.",
+        "Completely empty or nonsensical: impossible to tell what kind of change is wanted even after making reasonable engineering or design assumptions.",
+      true: "A competent engineer or designer could inspect the repo, make sensible assumptions where needed, and open a useful draft PR.",
     },
     instructions:
-      "Does the work item contain enough information to act on without asking anyone?",
+      "Can an engineer inspect the repository and open a sensible draft PR? Bias toward true for broad or creative requests (like UI cleanups or refactors) where reasonable judgment is enough.",
     type: "boolean",
   },
   complexity: {
@@ -170,11 +170,12 @@ const coreQuestions = {
   },
   needs_clarification: {
     criteria: {
-      false: "The intent is clear, even if some details must be assumed.",
-      true: "The request is ambiguous or self-contradictory enough that building it now risks building the wrong thing entirely.",
+      false:
+        "The goal is clear enough to draft a PR using sensible judgment, or the requester already gave creative freedom or follow-up answers.",
+      true: "The request is genuinely contradictory or missing a hard technical prerequisite (such as an unknown API contract or unstated breaking requirement) so drafting a PR would waste effort.",
     },
     instructions:
-      "Would proceeding without asking the requester a question risk building the wrong thing?",
+      "Is there a hard blocker that makes it impossible to draft a reasonable PR without asking first? Prefer false whenever sensible defaults or design judgment suffice.",
     type: "boolean",
   },
   needs_research: {

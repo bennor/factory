@@ -1,10 +1,12 @@
 /**
- * Pure helper that folds trusted human follow-up comments on a GitHub issue
- * into the issue context body passed to triage and downstream stations.
+ * Pure helpers that fold trusted human follow-up comments and the factory's
+ * own clarification questions into the issue context passed to triage and
+ * downstream stations.
  */
 
 const TRUSTED_ASSOCIATIONS = new Set(["COLLABORATOR", "MEMBER", "OWNER"]);
 const MAX_DISCUSSION_CHARS = 8000;
+const EVE_MARKER_PATTERN = /<!--\s*eve:github:[\s\S]*?-->/g;
 
 export interface IssueCommentRecord {
   readonly authorAssociation: string;
@@ -14,35 +16,70 @@ export interface IssueCommentRecord {
   readonly isBot: boolean;
 }
 
+const isTrustedHuman = (
+  comment: IssueCommentRecord,
+  issueAuthorLogin: string
+): boolean => {
+  if (comment.isBot) {
+    return false;
+  }
+  const authorLower = issueAuthorLogin.trim().toLowerCase();
+  const loginLower = comment.authorLogin.trim().toLowerCase();
+  return (
+    TRUSTED_ASSOCIATIONS.has(comment.authorAssociation) ||
+    (authorLower.length > 0 && loginLower === authorLower)
+  );
+};
+
+/**
+ * Count how many clarification rounds a trusted human has already answered
+ * (a trusted human comment appearing after a bot message).
+ */
+export function countClarificationReplies(
+  issueAuthorLogin: string,
+  comments: readonly IssueCommentRecord[]
+): number {
+  let awaitingReply = false;
+  let rounds = 0;
+  for (const comment of comments) {
+    if (comment.isBot) {
+      awaitingReply = true;
+      continue;
+    }
+    if (awaitingReply && isTrustedHuman(comment, issueAuthorLogin)) {
+      rounds += 1;
+      awaitingReply = false;
+    }
+  }
+  return rounds;
+}
+
 /**
  * Keep human comments from repository maintainers (`OWNER`, `MEMBER`,
- * `COLLABORATOR`) or the original issue author, ignoring bot replies and
- * eve marker comments so clarification answers reach triage and stations.
+ * `COLLABORATOR`) or the original issue author, plus the bot's own prior
+ * questions (stripped of eve marker comments) so numbered answers stay tied
+ * to the questions they answered. Untrusted outside commenters are excluded.
  */
 export function buildIssueContextBody(
   issueBody: string,
   issueAuthorLogin: string,
   comments: readonly IssueCommentRecord[]
 ): string {
-  const authorLower = issueAuthorLogin.trim().toLowerCase();
   const kept: string[] = [];
 
   for (const comment of comments) {
-    if (comment.isBot || comment.body.includes("<!-- eve:github:")) {
+    const cleaned = comment.body.replace(EVE_MARKER_PATTERN, "").trim();
+    if (cleaned.length === 0) {
       continue;
     }
-    const loginLower = comment.authorLogin.trim().toLowerCase();
-    const trusted =
-      TRUSTED_ASSOCIATIONS.has(comment.authorAssociation) ||
-      (authorLower.length > 0 && loginLower === authorLower);
-    if (!trusted) {
+    if (comment.isBot) {
+      kept.push(`[factory]: ${cleaned}`);
       continue;
     }
-    const text = comment.body.trim();
-    if (text.length === 0) {
+    if (!isTrustedHuman(comment, issueAuthorLogin)) {
       continue;
     }
-    kept.push(`@${comment.authorLogin}: ${text}`);
+    kept.push(`@${comment.authorLogin}: ${cleaned}`);
   }
 
   if (kept.length === 0) {

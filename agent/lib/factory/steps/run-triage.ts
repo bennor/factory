@@ -2,10 +2,14 @@ import { decide } from "eve/ai";
 import { createGitHubClient } from "../../github/api.js";
 import { triageWorkItem } from "../../triage/decisions.js";
 import { isOffered } from "../../triage/run.js";
-import { buildIssueContextBody } from "../discussion.js";
+import {
+  buildIssueContextBody,
+  countClarificationReplies,
+} from "../discussion.js";
 import type { TriageStageResult } from "../types.js";
 
 const MAX_OFFERED_LABELS = 40;
+const MAX_CLARIFICATION_ROUNDS = 2;
 
 /**
  * Fetch the GitHub issue, trusted human follow-up comments, repository labels,
@@ -41,12 +45,26 @@ export async function runIssueTriage(
     .slice(0, MAX_OFFERED_LABELS);
   const labelsNotConsidered = Math.max(0, repoLabels.length - offered.length);
 
-  const decision = await triageWorkItem(
+  const rawDecision = await triageWorkItem(
     { body: contextBody, title: issue.title },
     offered,
     candidates,
     { decide }
   );
+
+  // Cap clarification at 2 rounds: once a trusted human has replied twice
+  // after bot questions, proceed to the pipeline using sensible defaults.
+  const decision =
+    rawDecision.lane === "clarify" &&
+    countClarificationReplies(issue.authorLogin, comments) >=
+      MAX_CLARIFICATION_ROUNDS
+      ? {
+          ...rawDecision,
+          actionable: true,
+          lane: "pipeline" as const,
+          needs_clarification: false,
+        }
+      : rawDecision;
 
   const existing = new Set(issue.labels.map((l) => l.toLowerCase()));
   const toApply = decision.labels.filter((l) => !existing.has(l.toLowerCase()));
