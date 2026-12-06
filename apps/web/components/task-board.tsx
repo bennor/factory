@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   type ChangeEvent,
+  type MouseEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -12,6 +13,12 @@ import type {
   RunRecord,
   RunStatus,
 } from "../../../agent/lib/factory/run-record.js";
+import {
+  groupRunsByIssue,
+  taskTypeLabel,
+  type WorkItem,
+} from "../lib/work-items.js";
+import { PipelineBar } from "./pipeline-bar.js";
 
 type GroupMode = "status" | "repo" | "type" | "none";
 
@@ -58,12 +65,15 @@ const STATUS_META: Readonly<
   },
 };
 
-function taskTypeLabel(run: RunRecord): string {
-  if (run.mode === "ci_fix") {
-    return "ci_fix";
-  }
-  return run.triage?.type ?? "untriaged";
-}
+const GROUP_OPTIONS: readonly {
+  readonly id: GroupMode;
+  readonly label: string;
+}[] = [
+  { id: "status", label: "Status" },
+  { id: "repo", label: "Repository" },
+  { id: "type", label: "Type" },
+  { id: "none", label: "All" },
+];
 
 function formatShortTime(iso: string): string {
   const date = new Date(iso);
@@ -88,101 +98,197 @@ function firstReadyPreviewUrl(run: RunRecord): string | null {
 }
 
 function groupMetaFor(
-  run: RunRecord,
+  item: WorkItem,
   groupBy: Exclude<GroupMode, "none">
 ): { readonly key: string; readonly label: string; readonly order: number } {
   if (groupBy === "status") {
-    const { label, order } = STATUS_META[run.status];
+    const { label, order } = STATUS_META[item.latest.status];
     return { key: label, label, order };
   }
   if (groupBy === "repo") {
-    return { key: run.repo, label: run.repo, order: 0 };
+    return { key: item.repo, label: item.repo, order: 0 };
   }
-  const type = taskTypeLabel(run);
+  const type = taskTypeLabel(item.latest);
   return { key: type, label: type, order: 0 };
 }
 
-function TaskRow({ run }: { readonly run: RunRecord }) {
-  const meta = STATUS_META[run.status];
-  const previewUrl = firstReadyPreviewUrl(run);
-  const sha = run.diffGate?.headSha ? run.diffGate.headSha.slice(0, 7) : null;
-  const stageParts = [
-    `stage ${run.stage}`,
-    run.passes > 0 ? `pass ${run.passes}` : null,
+function WorkItemRow({ item }: { readonly item: WorkItem }) {
+  const [expanded, setExpanded] = useState(false);
+  const { latest, runs } = item;
+  const meta = STATUS_META[latest.status];
+  const previewUrl = firstReadyPreviewUrl(latest);
+  const sha = latest.diffGate?.headSha
+    ? latest.diffGate.headSha.slice(0, 7)
+    : null;
+  const details = [
+    item.repo,
+    taskTypeLabel(latest),
+    latest.triage?.priority ?? null,
+    latest.triage?.complexity ?? null,
     sha,
   ].filter(Boolean);
 
+  const toggleExpanded = useCallback(() => {
+    setExpanded((prev) => !prev);
+  }, []);
+
+  const totalRuns = runs.length;
+
   return (
-    <tr>
-      <td>
-        <Link className="vbg-custom-task-title" href={`/runs/${run.id}`}>
-          #{run.issueNumber} {run.issueTitle}
-        </Link>
-        <span className="vbg-custom-subline vbg-mono">
-          {run.repo} · {run.branch}
-        </span>
-      </td>
-      <td>
-        <span>{taskTypeLabel(run)}</span>
-        {run.triage ? (
-          <span className="vbg-custom-subline">
-            {run.triage.priority} · {run.triage.complexity}
+    <article className="vbg-custom-item">
+      <div className="vbg-custom-item-row">
+        <div className="vbg-custom-item-main">
+          <div className="vbg-custom-item-headline">
+            <span className="vbg-custom-issue-num vbg-mono">
+              #{item.issueNumber}
+            </span>
+            <Link className="vbg-custom-task-title" href={`/runs/${latest.id}`}>
+              {item.issueTitle}
+            </Link>
+          </div>
+          <div className="vbg-custom-meta-row vbg-mono">
+            <span>{details.join(" · ")}</span>
+          </div>
+          <PipelineBar compact run={latest} />
+        </div>
+
+        <div className="vbg-custom-item-status-col">
+          <span className="vbg-custom-status">
+            <span aria-hidden="true" className={`vbg-custom-dot ${meta.dot}`} />
+            {meta.label}
           </span>
-        ) : null}
-      </td>
-      <td>
-        <span className="vbg-custom-status">
-          <span aria-hidden="true" className={`vbg-custom-dot ${meta.dot}`} />
-          {meta.label}
-        </span>
-        <span className="vbg-custom-subline vbg-mono">
-          {stageParts.join(" · ")}
-        </span>
-      </td>
-      <td>
-        <div className="vbg-custom-links">
-          <a
-            className="vbg-custom-link"
-            href={run.issueUrl}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            Issue ↗
-          </a>
-          {run.pr ? (
-            <a
-              className="vbg-custom-link"
-              href={run.pr.url}
-              rel="noopener noreferrer"
-              target="_blank"
+          <span className="vbg-custom-subline vbg-mono">
+            stage {latest.stage}
+            {latest.passes > 0 ? ` · pass ${latest.passes}` : ""}
+            {latest.screenshots.length > 0
+              ? ` · ${latest.screenshots.length} ${latest.screenshots.length === 1 ? "screenshot" : "screenshots"}`
+              : ""}
+          </span>
+          {totalRuns > 1 ? (
+            <button
+              aria-expanded={expanded}
+              className="vbg-custom-history-btn"
+              onClick={toggleExpanded}
+              type="button"
             >
-              PR #{run.pr.number} ↗
-            </a>
-          ) : null}
-          {previewUrl ? (
-            <a
-              className="vbg-custom-link"
-              href={previewUrl}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              Preview ↗
-            </a>
-          ) : null}
-          {run.runUrl ? (
-            <a
-              className="vbg-custom-link"
-              href={run.runUrl}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              Agent Run ↗
-            </a>
+              {expanded
+                ? `Hide ${totalRuns} runs`
+                : `${totalRuns} runs · showing latest`}
+            </button>
           ) : null}
         </div>
-      </td>
-      <td className="vbg-mono vbg-numeric">{formatShortTime(run.updatedAt)}</td>
-    </tr>
+
+        <div className="vbg-custom-item-actions-col">
+          <div className="vbg-custom-links">
+            <a
+              className="vbg-custom-link"
+              href={item.issueUrl}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              Issue ↗
+            </a>
+            {latest.pr ? (
+              <a
+                className="vbg-custom-link"
+                href={latest.pr.url}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                PR #{latest.pr.number} ↗
+              </a>
+            ) : null}
+            {previewUrl ? (
+              <a
+                className="vbg-custom-link"
+                href={previewUrl}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Preview ↗
+              </a>
+            ) : null}
+            {latest.runUrl ? (
+              <a
+                className="vbg-custom-link"
+                href={latest.runUrl}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Agent Run ↗
+              </a>
+            ) : null}
+          </div>
+          <span className="vbg-custom-subline vbg-mono vbg-numeric">
+            Updated {formatShortTime(latest.updatedAt)}
+          </span>
+        </div>
+      </div>
+
+      {expanded && totalRuns > 1 ? (
+        <div className="vbg-custom-history">
+          <ul className="vbg-custom-history-list">
+            {runs.map((run, index) => {
+              const attemptNum = totalRuns - index;
+              const runMeta = STATUS_META[run.status];
+              const isLatest = index === 0;
+              let runSuffix = "";
+              if (isLatest) {
+                runSuffix =
+                  run.status === "running" ? " (Active · Latest)" : " (Latest)";
+              }
+              return (
+                <li
+                  className={
+                    isLatest
+                      ? "vbg-custom-history-row vbg-custom-history-latest"
+                      : "vbg-custom-history-row"
+                  }
+                  key={run.id}
+                >
+                  <Link className="vbg-custom-link" href={`/runs/${run.id}`}>
+                    Run {attemptNum}
+                    {runSuffix}
+                  </Link>
+                  <span className="vbg-custom-status">
+                    <span
+                      aria-hidden="true"
+                      className={`vbg-custom-dot ${runMeta.dot}`}
+                    />
+                    {runMeta.label} · {run.stage}
+                  </span>
+                  <span className="vbg-mono vbg-numeric">
+                    {formatShortTime(run.updatedAt)}
+                  </span>
+                  <span className="vbg-custom-links">
+                    {run.pr ? (
+                      <a
+                        className="vbg-custom-link"
+                        href={run.pr.url}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        PR #{run.pr.number} ↗
+                      </a>
+                    ) : null}
+                    {run.runUrl ? (
+                      <a
+                        className="vbg-custom-link"
+                        href={run.runUrl}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        Agent Run ↗
+                      </a>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+    </article>
   );
 }
 
@@ -218,9 +324,12 @@ export function TaskBoard({
     }
   }, []);
 
-  const handleGroupChange = useCallback(
-    (event: ChangeEvent<HTMLSelectElement>) => {
-      setGroupBy(event.target.value as GroupMode);
+  const handleGroupClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      const next = event.currentTarget.dataset.group as GroupMode | undefined;
+      if (next) {
+        setGroupBy(next);
+      }
     },
     []
   );
@@ -246,185 +355,214 @@ export function TaskBoard({
   useEffect(() => {
     const timer = setInterval(() => {
       refresh().catch(() => undefined);
-    }, 15_000);
+    }, 10_000);
     return () => clearInterval(timer);
   }, [refresh]);
 
-  const repoOptions = useMemo(() => {
-    const set = new Set<string>(allowedRepos);
-    for (const run of runs) {
-      set.add(run.repo);
+  const allItems = useMemo(() => groupRunsByIssue(runs), [runs]);
+
+  const repoCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const repo of allowedRepos) {
+      counts.set(repo, 0);
     }
-    return [...set].sort();
-  }, [allowedRepos, runs]);
+    for (const item of allItems) {
+      counts.set(item.repo, (counts.get(item.repo) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [allowedRepos, allItems]);
 
   const typeOptions = useMemo(() => {
     const set = new Set<string>();
-    for (const run of runs) {
-      set.add(taskTypeLabel(run));
+    for (const item of allItems) {
+      set.add(taskTypeLabel(item.latest));
     }
     return [...set].sort();
-  }, [runs]);
+  }, [allItems]);
 
-  const filteredRuns = useMemo(
+  const filteredItems = useMemo(
     () =>
-      runs.filter((run) => {
-        if (repoFilter !== "all" && run.repo !== repoFilter) {
+      allItems.filter((item) => {
+        if (repoFilter !== "all" && item.repo !== repoFilter) {
           return false;
         }
-        if (typeFilter !== "all" && taskTypeLabel(run) !== typeFilter) {
+        if (typeFilter !== "all" && taskTypeLabel(item.latest) !== typeFilter) {
           return false;
         }
         return true;
       }),
-    [runs, repoFilter, typeFilter]
+    [allItems, repoFilter, typeFilter]
   );
 
-  const counts = useMemo(() => {
+  const stats = useMemo(() => {
     let active = 0;
     let awaiting = 0;
     let completed = 0;
-    for (const run of filteredRuns) {
-      if (run.status === "running") {
+    let totalRuns = 0;
+    for (const item of filteredItems) {
+      totalRuns += item.runs.length;
+      const { status } = item.latest;
+      if (status === "running") {
         active += 1;
       } else if (
-        run.status === "awaiting_review" ||
-        run.status === "needs_clarification"
+        status === "awaiting_review" ||
+        status === "needs_clarification"
       ) {
         awaiting += 1;
-      } else if (run.status === "completed") {
+      } else if (status === "completed") {
         completed += 1;
       }
     }
-    return { active, awaiting, completed, total: filteredRuns.length };
-  }, [filteredRuns]);
+    return {
+      active,
+      awaiting,
+      completed,
+      issues: filteredItems.length,
+      totalRuns,
+    };
+  }, [filteredItems]);
 
   const groups = useMemo(() => {
     if (groupBy === "none") {
-      return [{ items: filteredRuns, key: "all", label: "All tasks" }];
+      return [{ items: filteredItems, key: "all", label: "All work items" }];
     }
     const buckets = new Map<
       string,
       {
-        readonly items: RunRecord[];
+        readonly items: WorkItem[];
         readonly label: string;
         readonly order: number;
       }
     >();
-    for (const run of filteredRuns) {
-      const { key, label, order } = groupMetaFor(run, groupBy);
+    for (const item of filteredItems) {
+      const { key, label, order } = groupMetaFor(item, groupBy);
       const existing = buckets.get(key);
       if (existing) {
-        existing.items.push(run);
+        existing.items.push(item);
       } else {
-        buckets.set(key, { items: [run], label, order });
+        buckets.set(key, { items: [item], label, order });
       }
     }
     return [...buckets.entries()]
       .sort((a, b) => a[1].order - b[1].order || a[0].localeCompare(b[0]))
       .map(([key, value]) => ({ items: value.items, key, label: value.label }));
-  }, [filteredRuns, groupBy]);
+  }, [filteredItems, groupBy]);
 
   return (
     <div className="vbg-stack">
+      <section className="vbg-custom-opening">
+        <div className="vbg-reading vbg-flow">
+          <h1 className="vbg-title">Factory</h1>
+          <p className="vbg-lede">
+            GitHub issues processed into signed draft pull requests, preview
+            deployments, and Agent Runs traces.
+          </p>
+        </div>
+        <aside
+          aria-label="Allowlisted repositories"
+          className="vbg-custom-repo-panel"
+        >
+          <span className="vbg-label">Allowlisted repositories</span>
+          <ul className="vbg-custom-repo-list">
+            {repoCounts.map(([repo, count]) => (
+              <li className="vbg-custom-repo-row" key={repo}>
+                <a
+                  className="vbg-custom-link vbg-mono"
+                  href={`https://github.com/${repo}`}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  {repo} ↗
+                </a>
+                <span className="vbg-meta vbg-numeric">
+                  {count} {count === 1 ? "issue" : "issues"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </section>
+
       <div className="vbg-stat-strip">
         <div className="vbg-stat">
-          <p className="vbg-stat-label">Total tasks</p>
-          <p className="vbg-stat-value vbg-numeric">{counts.total}</p>
+          <p className="vbg-stat-label">Work items</p>
+          <p className="vbg-stat-value vbg-numeric">{stats.issues}</p>
           <p className="vbg-stat-detail">
             {isMock
               ? "Mock dataset"
-              : `${repoOptions.length} allowlisted ${repoOptions.length === 1 ? "repository" : "repositories"}`}
+              : `${stats.totalRuns} total ${stats.totalRuns === 1 ? "run" : "runs"}`}
           </p>
         </div>
         <div className="vbg-stat">
           <p className="vbg-stat-label">Active</p>
-          <p className="vbg-stat-value vbg-numeric">{counts.active}</p>
-          <p className="vbg-stat-detail">In pipeline right now</p>
+          <p className="vbg-stat-value vbg-numeric">{stats.active}</p>
+          <p className="vbg-stat-detail">Running in pipeline now</p>
         </div>
         <div className="vbg-stat">
           <p className="vbg-stat-label">Awaiting human review</p>
-          <p className="vbg-stat-value vbg-numeric">{counts.awaiting}</p>
+          <p className="vbg-stat-value vbg-numeric">{stats.awaiting}</p>
           <p className="vbg-stat-detail">Draft PR or clarification open</p>
         </div>
         <div className="vbg-stat">
           <p className="vbg-stat-label">Completed</p>
-          <p className="vbg-stat-value vbg-numeric">{counts.completed}</p>
+          <p className="vbg-stat-value vbg-numeric">{stats.completed}</p>
           <p className="vbg-stat-detail">Merged, closed, or resolved</p>
         </div>
       </div>
 
-      {allowedRepos.length > 0 ? (
-        <section
-          aria-label="Allowlisted repositories"
-          className="vbg-custom-repos"
-        >
-          <span className="vbg-label">Allowlisted repositories</span>
-          <div className="vbg-custom-links">
-            {allowedRepos.map((repo) => (
-              <a
-                className="vbg-custom-link vbg-mono"
-                href={`https://github.com/${repo}`}
-                key={repo}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                {repo} ↗
-              </a>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
       <section aria-label="Task filters" className="vbg-custom-controls">
         <div className="vbg-custom-filter-group">
-          <div className="vbg-custom-control">
-            <label htmlFor="group-by">Break down by</label>
-            <select
-              className="vbg-custom-select"
-              id="group-by"
-              onChange={handleGroupChange}
-              value={groupBy}
-            >
-              <option value="status">Status</option>
-              <option value="repo">Repository</option>
-              <option value="type">Task type</option>
-              <option value="none">No grouping</option>
-            </select>
-          </div>
-          <div className="vbg-custom-control">
-            <label htmlFor="repo-filter">Repository</label>
-            <select
-              className="vbg-custom-select"
-              id="repo-filter"
-              onChange={handleRepoChange}
-              value={repoFilter}
-            >
-              <option value="all">All repositories</option>
-              {repoOptions.map((repo) => (
-                <option key={repo} value={repo}>
-                  {repo}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="vbg-custom-control">
-            <label htmlFor="type-filter">Task type</label>
-            <select
-              className="vbg-custom-select"
-              id="type-filter"
-              onChange={handleTypeChange}
-              value={typeFilter}
-            >
-              <option value="all">All types</option>
-              {typeOptions.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-          </div>
+          <fieldset
+            aria-label="Group work items by"
+            className="vbg-custom-segmented"
+          >
+            {GROUP_OPTIONS.map((option) => (
+              <button
+                aria-pressed={groupBy === option.id}
+                className={
+                  groupBy === option.id
+                    ? "vbg-custom-seg-btn vbg-custom-seg-btn-active"
+                    : "vbg-custom-seg-btn"
+                }
+                data-group={option.id}
+                key={option.id}
+                onClick={handleGroupClick}
+                type="button"
+              >
+                {option.label}
+              </button>
+            ))}
+          </fieldset>
+
+          <select
+            aria-label="Filter by repository"
+            className="vbg-custom-select"
+            onChange={handleRepoChange}
+            value={repoFilter}
+          >
+            <option value="all">All repositories</option>
+            {repoCounts.map(([repo]) => (
+              <option key={repo} value={repo}>
+                {repo}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by task type"
+            className="vbg-custom-select"
+            onChange={handleTypeChange}
+            value={typeFilter}
+          >
+            <option value="all">All types</option>
+            {typeOptions.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
         </div>
+
         <button
           className="vbg-custom-action-btn"
           disabled={refreshing}
@@ -435,14 +573,14 @@ export function TaskBoard({
         </button>
       </section>
 
-      {filteredRuns.length === 0 ? (
+      {filteredItems.length === 0 ? (
         <div className="vbg-custom-empty vbg-reading vbg-flow">
           <h2 className="vbg-heading-20">No tasks yet</h2>
           <p>
             Apply the <code className="vbg-mono">factory</code> label to an
-            issue in an allowlisted repository to start a run. Each run appears
-            here with its task type, pipeline stage, GitHub links, preview
-            deployment, and Vercel Agent Run trace.
+            issue in an allowlisted repository to start a run. Each issue
+            appears here with its latest run, pipeline progress, GitHub links,
+            preview deployment, and Agent Runs trace.
           </p>
         </div>
       ) : (
@@ -452,26 +590,13 @@ export function TaskBoard({
               <h2 className="vbg-heading-20">{group.label}</h2>
               <span className="vbg-custom-group-count">
                 {group.items.length}{" "}
-                {group.items.length === 1 ? "task" : "tasks"}
+                {group.items.length === 1 ? "issue" : "issues"}
               </span>
             </div>
-            <div className="vbg-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Task</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Status and stage</th>
-                    <th scope="col">Links</th>
-                    <th scope="col">Updated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {group.items.map((run) => (
-                    <TaskRow key={run.id} run={run} />
-                  ))}
-                </tbody>
-              </table>
+            <div className="vbg-custom-ledger">
+              {group.items.map((item) => (
+                <WorkItemRow item={item} key={item.key} />
+              ))}
             </div>
           </section>
         ))

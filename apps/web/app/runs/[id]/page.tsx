@@ -42,6 +42,7 @@ export default async function RunDetailPage({
     >
       <RunDetailView
         initialRecord={detail.record}
+        initialSiblings={detail.siblingRuns}
         initialStatus={detail.status}
       />
     </SiteShell>

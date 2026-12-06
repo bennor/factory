@@ -157,6 +157,7 @@ export async function loadDashboardRuns(): Promise<{
 export async function loadDashboardRunDetail(id: string): Promise<{
   readonly isMock: boolean;
   readonly record: RunRecord;
+  readonly siblingRuns: readonly RunRecord[];
   readonly status: RunStatusView;
 } | null> {
   if (isMockDataMode()) {
@@ -164,9 +165,13 @@ export async function loadDashboardRunDetail(id: string): Promise<{
     if (!match) {
       return null;
     }
+    const siblingRuns = MOCK_RUNS.filter(
+      (run) => run.repo === match.repo && run.issueNumber === match.issueNumber
+    );
     return {
       isMock: true,
       record: match,
+      siblingRuns,
       status: {
         checks: match.checks,
         lookupErrors: [],
@@ -183,7 +188,14 @@ export async function loadDashboardRunDetail(id: string): Promise<{
   if (!record) {
     return null;
   }
-  const status = (await resolveRunStatus(id)) ?? {
+  const [statusRes, allRunsRes] = await Promise.all([
+    resolveRunStatus(id),
+    listRuns(100).catch(() => ({ runs: [record], truncated: false })),
+  ]);
+  const siblingRuns = allRunsRes.runs.filter(
+    (run) => run.repo === record.repo && run.issueNumber === record.issueNumber
+  );
+  const status = statusRes ?? {
     checks: record.checks,
     lookupErrors: [],
     previews: record.previews ?? [],
@@ -192,5 +204,10 @@ export async function loadDashboardRunDetail(id: string): Promise<{
     runUrl: record.runUrl,
     skippedPreviews: [],
   };
-  return { isMock: false, record, status };
+  return {
+    isMock: false,
+    record,
+    siblingRuns: siblingRuns.length > 0 ? siblingRuns : [record],
+    status,
+  };
 }

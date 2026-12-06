@@ -10,6 +10,7 @@ import type {
   RunStationEntry,
 } from "../../../agent/lib/factory/run-record.js";
 import type { RunStatusView } from "../../../agent/lib/factory/run-status.js";
+import { PipelineBar } from "./pipeline-bar.js";
 
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);
@@ -391,14 +392,25 @@ function DiffReviewSection({ record }: { readonly record: RunRecord }) {
   );
 }
 
+function attemptSuffix(isLatest: boolean, status: RunRecord["status"]): string {
+  if (!isLatest) {
+    return "";
+  }
+  return status === "running" ? " (Active · Latest)" : " (Latest)";
+}
+
 export function RunDetailView({
   initialRecord,
+  initialSiblings,
   initialStatus,
 }: {
   readonly initialRecord: RunRecord;
+  readonly initialSiblings: readonly RunRecord[];
   readonly initialStatus: RunStatusView;
 }) {
   const [record, setRecord] = useState<RunRecord>(initialRecord);
+  const [siblings, setSiblings] =
+    useState<readonly RunRecord[]>(initialSiblings);
   const [status, setStatus] = useState<RunStatusView>(initialStatus);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -414,10 +426,14 @@ export function RunDetailView({
       if (response.ok) {
         const payload = (await response.json()) as {
           readonly record?: RunRecord;
+          readonly siblingRuns?: readonly RunRecord[];
           readonly status?: RunStatusView;
         };
         if (payload.record) {
           setRecord(payload.record);
+        }
+        if (payload.siblingRuns) {
+          setSiblings(payload.siblingRuns);
         }
         if (payload.status) {
           setStatus(payload.status);
@@ -485,6 +501,38 @@ export function RunDetailView({
             Run {record.id} · branch {record.branch} → {record.baseBranch}
           </p>
         </div>
+
+        <PipelineBar run={record} />
+
+        {siblings.length > 1 ? (
+          <nav
+            aria-label="Run history for this issue"
+            className="vbg-custom-run-switcher"
+          >
+            <span className="vbg-label">Attempts ({siblings.length})</span>
+            {siblings.map((sibling, index) => {
+              const attemptNum = siblings.length - index;
+              const isCurrent = sibling.id === record.id;
+              const isLatest = index === 0;
+              const suffix = attemptSuffix(isLatest, sibling.status);
+              return (
+                <Link
+                  aria-current={isCurrent ? "page" : undefined}
+                  className={
+                    isCurrent
+                      ? "vbg-custom-run-tab vbg-custom-run-tab-current"
+                      : "vbg-custom-run-tab"
+                  }
+                  href={`/runs/${sibling.id}`}
+                  key={sibling.id}
+                >
+                  Run {attemptNum}
+                  {suffix}
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
 
         <LinkStrip
           previews={status.previews}

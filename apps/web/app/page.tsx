@@ -30,15 +30,6 @@ export default async function HomePage() {
       metaPrimary={dashboardUserLabel(identity)}
       metaSecondary={isMock ? "Mock data" : "Live runs"}
     >
-      <section className="vbg-opening">
-        <div className="vbg-reading vbg-flow">
-          <h1 className="vbg-title">Factory</h1>
-          <p className="vbg-lede">
-            GitHub issues processed into signed draft pull requests, preview
-            deployments, and Agent Runs traces.
-          </p>
-        </div>
-      </section>
       <TaskBoard
         allowedRepos={allowedRepos}
         initialRuns={runs}
