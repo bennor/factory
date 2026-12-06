@@ -195,33 +195,66 @@ function AnalysisSection({ record }: { readonly record: RunRecord }) {
   if (!analysis) {
     return null;
   }
+  const summaryStats = [
+    `${analysis.plan.length} ${analysis.plan.length === 1 ? "step" : "steps"}`,
+    `${analysis.acceptanceCriteria.length} ${analysis.acceptanceCriteria.length === 1 ? "criterion" : "criteria"}`,
+    analysis.affectedSurface.length > 0
+      ? `${analysis.affectedSurface.length} ${analysis.affectedSurface.length === 1 ? "file" : "files"}`
+      : null,
+  ].filter(Boolean);
+
   return (
     <section className="vbg-section vbg-flow">
-      <h2 className="vbg-heading-20">Analysis and plan</h2>
+      <div className="vbg-custom-group-header">
+        <h2 className="vbg-heading-20">Analysis and plan</h2>
+        <span className="vbg-custom-group-count vbg-mono">
+          {summaryStats.join(" · ")}
+        </span>
+      </div>
       <p className="vbg-reading">{analysis.approach}</p>
-      {analysis.affectedSurface.length > 0 ? (
-        <p className="vbg-meta vbg-mono">
-          Affected files: {analysis.affectedSurface.join(", ")}
-        </p>
-      ) : null}
-      {analysis.acceptanceCriteria.length > 0 ? (
-        <div className="vbg-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Acceptance criterion</th>
-              </tr>
-            </thead>
-            <tbody>
-              {analysis.acceptanceCriteria.map((criterion) => (
-                <tr key={criterion}>
-                  <td>{criterion}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <details className="vbg-custom-disclosure">
+        <summary className="vbg-custom-disclosure-summary">
+          Show full plan and acceptance criteria
+        </summary>
+        <div className="vbg-custom-disclosure-body vbg-flow">
+          {analysis.plan.length > 0 ? (
+            <div className="vbg-flow">
+              <h3 className="vbg-heading-16">Implementation plan</h3>
+              <ol className="vbg-custom-ordered">
+                {analysis.plan.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+          {analysis.affectedSurface.length > 0 ? (
+            <div className="vbg-flow">
+              <h3 className="vbg-heading-16">Affected files</h3>
+              <p className="vbg-meta vbg-mono">
+                {analysis.affectedSurface.join(", ")}
+              </p>
+            </div>
+          ) : null}
+          {analysis.acceptanceCriteria.length > 0 ? (
+            <div className="vbg-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Acceptance criterion</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analysis.acceptanceCriteria.map((criterion) => (
+                    <tr key={criterion}>
+                      <td>{criterion}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </details>
     </section>
   );
 }
@@ -329,9 +362,22 @@ function DiffReviewSection({ record }: { readonly record: RunRecord }) {
   if (!record.diffGate) {
     return null;
   }
+  const criteria = record.review?.criteriaResults ?? [];
+  const passedCount = criteria.filter((item) => item.pass).length;
+  const findings = record.review?.blockingFindings ?? [];
+  const { violations } = record.diffGate;
+  const hasDetail = criteria.length > 0 || violations.length > 0;
+
   return (
     <section className="vbg-section vbg-flow">
-      <h2 className="vbg-heading-20">Diff gate and review</h2>
+      <div className="vbg-custom-group-header">
+        <h2 className="vbg-heading-20">Diff gate and review</h2>
+        {criteria.length > 0 ? (
+          <span className="vbg-custom-group-count vbg-mono">
+            {passedCount} of {criteria.length} criteria passed
+          </span>
+        ) : null}
+      </div>
       <div className="vbg-stat-strip">
         <div className="vbg-stat">
           <p className="vbg-stat-label">Reviewed commit</p>
@@ -366,27 +412,59 @@ function DiffReviewSection({ record }: { readonly record: RunRecord }) {
       {record.review?.summary ? (
         <p className="vbg-reading">{record.review.summary}</p>
       ) : null}
-      {record.review && record.review.criteriaResults.length > 0 ? (
-        <div className="vbg-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Acceptance criterion</th>
-                <th scope="col">Result</th>
-                <th scope="col">Evidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {record.review.criteriaResults.map((item) => (
-                <tr key={item.criterion}>
-                  <td>{item.criterion}</td>
-                  <td>{item.pass ? "Pass" : "Fail"}</td>
-                  <td>{item.evidence}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {findings.length > 0 ? (
+        <div className="vbg-flow">
+          <h3 className="vbg-heading-16">Blocking findings</h3>
+          <ul className="vbg-custom-ordered">
+            {findings.map((finding) => (
+              <li key={finding}>{finding}</li>
+            ))}
+          </ul>
         </div>
+      ) : null}
+      {hasDetail ? (
+        <details className="vbg-custom-disclosure">
+          <summary className="vbg-custom-disclosure-summary">
+            Show review criteria evidence
+            {criteria.length > 0
+              ? ` (${passedCount}/${criteria.length} passed)`
+              : ""}
+          </summary>
+          <div className="vbg-custom-disclosure-body vbg-flow">
+            {violations.length > 0 ? (
+              <div className="vbg-flow">
+                <h3 className="vbg-heading-16">Diff gate violations</h3>
+                <ul className="vbg-custom-ordered">
+                  {violations.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {criteria.length > 0 ? (
+              <div className="vbg-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Acceptance criterion</th>
+                      <th scope="col">Result</th>
+                      <th scope="col">Evidence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {criteria.map((item) => (
+                      <tr key={item.criterion}>
+                        <td>{item.criterion}</td>
+                        <td>{item.pass ? "Pass" : "Fail"}</td>
+                        <td>{item.evidence}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </div>
+        </details>
       ) : null}
     </section>
   );

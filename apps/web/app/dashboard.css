@@ -530,6 +530,34 @@
   border-radius: var(--vbg-radius);
 }
 
+.vbg-custom-disclosure {
+  border-top: 1px solid var(--vbg-border-subtle);
+  border-bottom: 1px solid var(--vbg-border-subtle);
+}
+
+.vbg-custom-disclosure-summary {
+  padding: var(--vbg-space-3) 0;
+  font-size: var(--vbg-type-compact);
+  font-weight: var(--vbg-weight-medium);
+  color: var(--vbg-text-primary);
+  cursor: pointer;
+}
+
+.vbg-custom-disclosure-body {
+  padding-bottom: var(--vbg-space-5);
+}
+
+.vbg-custom-ordered {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vbg-space-2);
+  padding-left: var(--vbg-space-5);
+  margin: 0;
+  font-size: var(--vbg-type-compact);
+  line-height: var(--vbg-leading-body);
+  color: var(--vbg-text-primary);
+}
+
 .vbg-custom-empty {
   padding: var(--vbg-space-8) 0;
   border-top: 1px solid var(--vbg-border-subtle);
