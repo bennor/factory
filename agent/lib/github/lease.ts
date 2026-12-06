@@ -3,6 +3,12 @@ import { getToken } from "@vercel/connect";
 import type { SandboxNetworkPolicy, SandboxNetworkRule } from "eve/sandbox";
 import { factoryRepo } from "../constants.js";
 import {
+  ALLOWED_REPO_LIST,
+  DEFAULT_FACTORY_REPO,
+  type RepoSpec,
+  repoRemoteUrl,
+} from "../repos.js";
+import {
   bodiesToFiles,
   GH_ENVIRONMENT,
   type GhInvocation,
@@ -10,7 +16,7 @@ import {
   RUNNER_PATH,
 } from "./cli.js";
 import { GITHUB_CONNECTOR, githubCredentials } from "./credentials.js";
-import { basePolicy, withBasePolicy } from "./egress.js";
+import { postInitPolicy, withBasePolicy } from "./egress.js";
 import { pushCommandLine } from "./git-cli.js";
 import { mintInstallationToken } from "./git-remote.js";
 import {
@@ -105,25 +111,27 @@ export type TokenMinter = (
   permissions: readonly string[] | null
 ) => Promise<string>;
 
+/** Build a Connect token minter pinned to a single allowlisted repository. */
+export const minterForRepo =
+  (spec: RepoSpec): TokenMinter =>
+  (permissions) =>
+    getToken(GITHUB_CONNECTOR, {
+      authorizationDetails: [
+        {
+          org: spec.owner,
+          repositories: [spec.repo],
+          type: "github_app_installation",
+          ...(permissions === null ? {} : { permissions: [...permissions] }),
+        },
+      ],
+      subject: { type: "app" },
+    });
+
 /**
- * Mints an installation token for the factory repository through Vercel
+ * Mints an installation token for the default factory repository through Vercel
  * Connect.
- *
- * @param permissions - The permissions to limit the token to, or null for
- * every permission the app holds.
  */
-export const connectMinter: TokenMinter = (permissions) =>
-  getToken(GITHUB_CONNECTOR, {
-    authorizationDetails: [
-      {
-        org: factoryRepo.owner,
-        repositories: [factoryRepo.repo],
-        type: "github_app_installation",
-        ...(permissions === null ? {} : { permissions: [...permissions] }),
-      },
-    ],
-    subject: { type: "app" },
-  });
+export const connectMinter: TokenMinter = minterForRepo(DEFAULT_FACTORY_REPO);
 
 /**
  * The connector's own installation token, not narrowed: every permission
@@ -428,6 +436,26 @@ export const mintChannelToken = async (
   dependencies: MintDependencies = {}
 ): Promise<string> => {
   try {
+    if (!dependencies.mint && ALLOWED_REPO_LIST.length > 1) {
+      const owners = new Set(
+        ALLOWED_REPO_LIST.map((r) => r.owner.toLowerCase())
+      );
+      if (owners.size === 1) {
+        const owner = ALLOWED_REPO_LIST[0]?.owner ?? factoryRepo.owner;
+        const { required } = TOKEN_SCOPES["repo-triage"];
+        return await getToken(GITHUB_CONNECTOR, {
+          authorizationDetails: [
+            {
+              org: owner,
+              permissions: [...required],
+              repositories: ALLOWED_REPO_LIST.map((r) => r.repo),
+              type: "github_app_installation",
+            },
+          ],
+          subject: { type: "app" },
+        });
+      }
+    }
     return await mintScopedToken("repo-triage", dependencies);
   } catch (error) {
     const fallback =
@@ -437,7 +465,7 @@ export const mintChannelToken = async (
       throw error;
     }
     console.warn(
-      `[factory] The GitHub channel's token could not be narrowed to the factory repository (${error instanceof Error ? error.message : String(error)}); using the connector's installation token.`
+      `[factory] The GitHub channel's token could not be narrowed (${error instanceof Error ? error.message : String(error)}); using the connector's installation token.`
     );
     return await fallback();
   }
@@ -635,7 +663,7 @@ const endLease = async (
   for (let attempt = 0; attempt < LEASE_RESET_ATTEMPTS; attempt += 1) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: a retry only follows a failure
-      await sandbox.setNetworkPolicy(basePolicy());
+      await sandbox.setNetworkPolicy(postInitPolicy());
       return;
     } catch (error) {
       lastError = error;
@@ -650,6 +678,8 @@ const endLease = async (
 export interface LeaseDependencies extends MintDependencies {
   /** Makes the per-lease placeholder. Injected by tests. */
   readonly id?: () => string;
+  /** Target allowlisted repository for multi-repo leases. */
+  readonly repo?: RepoSpec;
 }
 
 interface LeasedCommand {
@@ -846,33 +876,25 @@ export const runGitPush = (
   sandbox: LeaseSandbox,
   branch: string,
   dependencies: LeaseDependencies = {}
-): Promise<CliResult> =>
-  signedCommits()
-    ? runSignedPush(sandbox, branch, dependencies)
-    : withLease(sandbox, "git", "repo-push", dependencies, (placeholder) => ({
-        command: pushCommandLine(branch),
+): Promise<CliResult> => {
+  const repo = dependencies.repo ?? DEFAULT_FACTORY_REPO;
+  const scopedDeps: LeaseDependencies = {
+    ...dependencies,
+    mint: dependencies.mint ?? minterForRepo(repo),
+  };
+  return signedCommits()
+    ? runSignedPush(sandbox, branch, repo, scopedDeps)
+    : withLease(sandbox, "git", "repo-push", scopedDeps, (placeholder) => ({
+        command: pushCommandLine(branch, repoRemoteUrl(repo)),
         env: gitEnvironment(placeholder),
         timeoutMs: GIT_TIMEOUT_MS,
       }));
+};
 
-/**
- * Pushes one branch as commits GitHub signs (`push-signed.ts`), for a
- * deployment that set `FACTORY_SIGNED_COMMITS=1`.
- *
- * @remarks
- * Same scope as a plain push, `repo-push`, and the same git configuration.
- * The differences are the ones the replay needs: the lease covers the API
- * hosts as well as the git hosts, within the same time limit as a plain
- * push, the script is written into the sandbox for this one command and
- * removed after it, and `PATH` is left as the sandbox has it so `node`
- * resolves, with git's own `PATH` handed to the script, which runs git by
- * absolute path.
- *
- * @param branch - A branch name that passed `validateBranch`.
- */
 const runSignedPush = (
   sandbox: LeaseSandbox,
   branch: string,
+  repo: RepoSpec,
   dependencies: LeaseDependencies
 ): Promise<CliResult> =>
   withLease(
@@ -889,7 +911,7 @@ const runSignedPush = (
       const { PATH: _gitPath, ...git } = gitEnvironment(placeholder);
       return {
         command: signedPushCommandLine(script),
-        env: { ...git, ...signedPushEnvironment(branch, placeholder) },
+        env: { ...git, ...signedPushEnvironment(branch, placeholder, repo) },
         timeoutMs: SIGNED_PUSH_TIMEOUT_MS,
       };
     }

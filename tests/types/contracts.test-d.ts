@@ -260,7 +260,7 @@ describe("shell command contracts", () => {
       Extract<keyof PushRequest, "force" | "remote" | "refspec" | "delete">
     >().toBeNever();
     expectTypeOf<Parameters<typeof pushCommandLine>>().toEqualTypeOf<
-      [branch: string]
+      [branch: string, remoteUrl?: string]
     >();
   });
 
@@ -272,7 +272,7 @@ describe("shell command contracts", () => {
     // What a caller may inject is the token source, the clock, and the
     // placeholder: all optional, and none of them a scope.
     expectTypeOf<keyof LeaseDependencies>().toEqualTypeOf<
-      "id" | "installationToken" | "mint" | "now"
+      "id" | "installationToken" | "mint" | "now" | "repo"
     >();
     expectTypeOf<OptionalKeys<LeaseDependencies>>().toEqualTypeOf<
       keyof LeaseDependencies

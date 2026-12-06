@@ -142,10 +142,13 @@ export const CURRENT_BRANCH_COMMAND = git("symbolic-ref", "--short", "HEAD");
  *
  * @param branch - A branch name that passed `validateBranch`.
  */
-export const pushCommandLine = (branch: string): string => {
+export const pushCommandLine = (
+  branch: string,
+  remoteUrl: string = REMOTE_URL
+): string => {
   const ref = `refs/heads/${branch}`;
   // Keep origin/<branch> in step so `git status` tells the truth afterwards.
-  return `${rewriteGuard(REPO_DIR)}; ${git("push", shellQuote(REMOTE_URL), shellQuote(`${ref}:${ref}`))} && ${git(
+  return `${rewriteGuard(REPO_DIR)}; ${git("push", shellQuote(remoteUrl), shellQuote(`${ref}:${ref}`))} && ${git(
     "update-ref",
     shellQuote(`refs/remotes/origin/${branch}`),
     shellQuote(ref)

@@ -104,10 +104,6 @@ export const REGISTRY_HOSTS: readonly string[] = [
   "repo1.maven.org",
   "plugins.gradle.org",
   "services.gradle.org",
-  // The image's own package archive, for a setup command that uses apt.
-  "archive.ubuntu.com",
-  "security.ubuntu.com",
-  "ports.ubuntu.com",
 ];
 
 /** Most hostnames a deployer may add; a policy has to stay reviewable. */
@@ -154,15 +150,23 @@ export const allowedHosts = (): readonly string[] => [
 ];
 
 /**
- * The policy a factory sandbox opens with, and returns to after a lease.
- *
- * @returns `"allow-all"` in open mode; otherwise the allowlist, each host
- * with no rules of its own.
+ * The policy a factory sandbox opens with during `factoryInit` setup.
  */
 export const basePolicy = (): SandboxNetworkPolicy =>
   egressMode() === "open"
     ? "allow-all"
     : { allow: Object.fromEntries(allowedHosts().map((host) => [host, []])) };
+
+/**
+ * The post-init runtime policy enforced before handing control to a station
+ * LLM and restored after every runtime-controlled credential lease.
+ *
+ * In restricted mode (the default), sandboxes drop to deny-all (`{ allow: {} }`)
+ * so agent code, tests, and localhost browser verification run completely
+ * offline with zero outbound internet egress.
+ */
+export const postInitPolicy = (): SandboxNetworkPolicy =>
+  egressMode() === "open" ? "allow-all" : "deny-all";
 
 /**
  * Lays one command's credential rules over the base policy.

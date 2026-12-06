@@ -32,7 +32,6 @@ import {
 import analystBash from "#subagents/analyst/tools/bash.js";
 import implementerBash from "#subagents/implementer/tools/bash.js";
 import reviewerBash from "#subagents/reviewer/tools/bash.js";
-import orchestratorBash from "#tools/bash.js";
 import {
   approvalContext,
   CALLERS,
@@ -3247,7 +3246,6 @@ describe("what the model is told", () => {
 
 describe("each agent mounts the tool with its own role", () => {
   const MOUNTED: [agent: string, tool: unknown, role: ShellRole][] = [
-    ["the orchestrator", orchestratorBash, "orchestrator"],
     ["the analyst", analystBash, "reader"],
     ["the reviewer", reviewerBash, "reader"],
     ["the implementer", implementerBash, "implementer"],

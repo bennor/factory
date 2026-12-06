@@ -4,6 +4,18 @@ import { defineTool } from "eve/tools";
 import { type BashToolInput, type BashToolOutput, bash } from "eve/tools/bash";
 import { FACTORY_BRANCH_PREFIX, FACTORY_REPO } from "../constants.js";
 import {
+  assertMatchesPinnedBranch,
+  pinnedRepoSpec,
+  type RunPin,
+  readRunPin,
+} from "../factory/branch.js";
+import {
+  assertAllowedRepo,
+  DEFAULT_FACTORY_REPO,
+  type RepoSpec,
+} from "../repos.js";
+import { stampedRepo } from "../trust.js";
+import {
   bashPolicy,
   GH_ONLY,
   MAX_GH_STEPS,
@@ -428,7 +440,8 @@ const runPush = async (
   sandbox: LeaseSandbox,
   analysis: Extract<ShellAnalysis, { kind: "push" }>,
   role: ShellRole,
-  lease: LeaseDependencies | undefined
+  lease: LeaseDependencies | undefined,
+  pin: RunPin | null
 ): Promise<BashToolOutput> => {
   if (role !== "implementer") {
     throw new Error("This agent never pushes.");
@@ -455,6 +468,7 @@ const runPush = async (
     }
     branch = name;
   }
+  assertMatchesPinnedBranch(branch, pin);
   return completed(await runGitPush(sandbox, branch, lease));
 };
 
@@ -533,6 +547,28 @@ export const githubNotes = (role: ShellRole): string =>
  * @param options.shell - Runs a command in the sandbox's shell. The test
  * suite's seam; eve's `bash` in the app.
  */
+const resolveScopedLease = async (
+  ctx: {
+    readonly session: {
+      readonly auth: { readonly current: Parameters<typeof stampedRepo>[0] };
+      readonly id: string;
+      readonly parent?: { readonly rootSessionId: string };
+    };
+  },
+  lease: LeaseDependencies | undefined
+): Promise<{
+  readonly pin: RunPin | null;
+  readonly scopedLease: LeaseDependencies;
+}> => {
+  const rootSessionId = ctx.session.parent?.rootSessionId ?? ctx.session.id;
+  const pin = await readRunPin(rootSessionId);
+  const authRepo = stampedRepo(ctx.session.auth.current);
+  const targetRepo: RepoSpec =
+    pinnedRepoSpec(pin) ??
+    (authRepo ? assertAllowedRepo(authRepo) : DEFAULT_FACTORY_REPO);
+  return { pin, scopedLease: { ...lease, repo: lease?.repo ?? targetRepo } };
+};
+
 export const bashTool = (options: {
   environment: FactoryEnvironment;
   lease?: LeaseDependencies;
@@ -558,16 +594,17 @@ export const bashTool = (options: {
         return await shell(input, ctx);
       }
       const sandbox: LeaseSandbox = await ctx.getSandbox(options.environment);
+      const { pin, scopedLease } = await resolveScopedLease(ctx, lease);
       if (analysis.kind === "push") {
-        return await runPush(sandbox, analysis, role, lease);
+        return await runPush(sandbox, analysis, role, scopedLease, pin);
       }
       if (analysis.kind === "gh" && !(hasShell && onlyReads(analysis.steps))) {
-        return await runGhSteps(sandbox, analysis.steps, role, lease);
+        return await runGhSteps(sandbox, analysis.steps, role, scopedLease);
       }
       try {
         return await withShellLease(
           sandbox,
-          lease ?? {},
+          scopedLease,
           async ({ placeholder, redact }) => {
             const output = await shell(
               {
@@ -591,7 +628,7 @@ export const bashTool = (options: {
           sandbox,
           input.command,
           role,
-          lease,
+          scopedLease,
           error
         );
       }

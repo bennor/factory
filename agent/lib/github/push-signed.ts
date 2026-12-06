@@ -1,7 +1,11 @@
-import { FACTORY_REPO } from "../constants.js";
+import {
+  DEFAULT_FACTORY_REPO,
+  type RepoSpec,
+  repoRemoteUrl,
+} from "../repos.js";
 import { RUNNER_PATH, shellQuote } from "./cli.js";
 import { GIT_BINARY, rewriteGuard } from "./git-cli.js";
-import { REMOTE_URL, REPO_DIR } from "./git-remote.js";
+import { REPO_DIR } from "./git-remote.js";
 
 /**
  * The signed push: the implementer's branch delivered as commits GitHub
@@ -38,12 +42,12 @@ import { REMOTE_URL, REPO_DIR } from "./git-remote.js";
  * a signed push cannot carry Git LFS files (the script refuses them).
  */
 
-/** Set to `1` to deliver branches as commits GitHub signs. */
+/** Set to `0` to disable signed commits (enabled by default). */
 export const SIGNED_COMMITS_ENV = "FACTORY_SIGNED_COMMITS";
 
-/** Whether pushes are signed, read when a push runs. */
+/** Whether pushes are signed through GitHub's Git Data API (default: true). */
 export const signedCommits = (): boolean =>
-  process.env[SIGNED_COMMITS_ENV]?.trim() === "1";
+  process.env[SIGNED_COMMITS_ENV]?.trim() !== "0";
 
 /**
  * How long a replay may take: the same limit as a plain push.
@@ -80,15 +84,16 @@ export const PUSH_VARIABLES = {
  */
 export const signedPushEnvironment = (
   branch: string,
-  placeholder: string
+  placeholder: string,
+  repo: RepoSpec = DEFAULT_FACTORY_REPO
 ): Record<string, string> => ({
   [PUSH_VARIABLES.branch]: branch,
   [PUSH_VARIABLES.credential]: placeholder,
   [PUSH_VARIABLES.directory]: REPO_DIR,
   [PUSH_VARIABLES.git]: GIT_BINARY,
   [PUSH_VARIABLES.gitPath]: RUNNER_PATH,
-  [PUSH_VARIABLES.remote]: REMOTE_URL,
-  [PUSH_VARIABLES.repository]: FACTORY_REPO,
+  [PUSH_VARIABLES.remote]: repoRemoteUrl(repo),
+  [PUSH_VARIABLES.repository]: repo.fullName,
 });
 
 /**

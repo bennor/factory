@@ -317,6 +317,38 @@ export const REVIEWER_OUTPUT_SCHEMA = {
       },
       type: "array",
     },
+    reviewed_sha: {
+      description:
+        "The full 40-character git commit SHA of the branch head you actually inspected and verified.",
+      type: "string",
+    },
+    screenshots: {
+      description:
+        "Visual verification screenshots uploaded via upload_evidence_screenshot (empty array when no UI changed).",
+      items: {
+        additionalProperties: false,
+        properties: {
+          caption: {
+            description:
+              "Short human-readable description of what the screenshot proves.",
+            type: "string",
+          },
+          route: {
+            description:
+              "Route or path inspected (e.g. '/calculators/repayments').",
+            type: "string",
+          },
+          url: {
+            description:
+              "The HTTPS URL returned by upload_evidence_screenshot.",
+            type: "string",
+          },
+        },
+        required: ["url", "caption", "route"],
+        type: "object",
+      },
+      type: "array",
+    },
     suggestions: {
       description: "Advisory notes that do not block shipping.",
       items: { type: "string" },
@@ -333,9 +365,11 @@ export const REVIEWER_OUTPUT_SCHEMA = {
   },
   required: [
     "verdict",
+    "reviewed_sha",
     "criteria_results",
     "blocking_findings",
     "suggestions",
+    "screenshots",
     "summary",
   ],
   type: "object",

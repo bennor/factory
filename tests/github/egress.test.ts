@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { checkoutForTurn } from "#lib/github/checkout.js";
 import { parseGh } from "#lib/github/cli.js";
 import {
   ALLOWED_DOMAINS_ENV,
@@ -536,34 +535,6 @@ describe("a station session in restricted mode", () => {
   });
 });
 
-describe("the orchestrator's checkout in restricted mode", () => {
-  test("fetches under a lease over the allowlist and returns to it", async () => {
-    const sha = "a".repeat(40);
-    const { sandbox, steps } = fakeSandbox((command) =>
-      command.includes("fetch") ? { stdout: `${sha}\n` } : { exitCode: 1 }
-    );
-    const result = await checkoutForTurn(
-      sandbox as never,
-      {
-        baseSha: null,
-        defaultBranch: "main",
-        headRef: null,
-        headSha: sha,
-        owner: "acme",
-        pullRequestNumber: null,
-        repo: "widgets",
-      },
-      dependencies
-    );
-    expect(result?.sha).toBe(sha);
-    expect(policiesOf(steps)).toEqual([
-      leasePolicy("git", TOKEN, "factory-egress"),
-      basePolicy(),
-    ]);
-    expectNeverOpen(steps);
-  });
-});
-
 /**
  * A source file with its comments removed and its string literals kept.
  *
@@ -606,7 +577,6 @@ const withoutComments = (source: string): string => {
 
 describe("every factory sandbox opens with the base policy", () => {
   const SANDBOX_MODULES: Record<string, () => Promise<unknown>> = {
-    "agent/sandbox.ts": () => import("#sandbox.js"),
     "agent/subagents/analyst/sandbox.ts": () =>
       import("#subagents/analyst/sandbox.js"),
     "agent/subagents/implementer/sandbox.ts": () =>

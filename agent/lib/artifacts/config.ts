@@ -116,5 +116,16 @@ export const artifactId = (kind: string, title: string): string => {
  * @returns The Blob key, or `null` when the id fails
  * {@link ARTIFACT_ID_PATTERN}.
  */
-export const artifactKey = (id: string): string | null =>
-  ARTIFACT_ID_PATTERN.test(id) ? `${ARTIFACTS_PREFIX}${id}.md` : null;
+export const artifactKey = (
+  id: string,
+  rootSessionId?: string
+): string | null => {
+  if (!ARTIFACT_ID_PATTERN.test(id)) {
+    return null;
+  }
+  if (!rootSessionId) {
+    return `${ARTIFACTS_PREFIX}${id}.md`;
+  }
+  const safeSession = rootSessionId.replace(/[^A-Za-z0-9_-]/g, "_");
+  return `${ARTIFACTS_PREFIX}${safeSession}/${id}.md`;
+};

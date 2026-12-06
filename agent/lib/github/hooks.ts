@@ -113,10 +113,8 @@ const isTrustedLabeler = async (
  * only; the orchestrator reads the rest itself.
  */
 export const FACTORY_INTAKE_TASK = [
-  `This issue was handed to the factory with the "${FACTORY_LABEL}" label, and this run is unattended: nobody is watching to answer a question or approve an action, so never attempt an action that needs approval.`,
-  "Triage the work item and run it through the pipeline. If it needs clarification, post the questions as a comment on the issue and stop; someone will re-label the issue when they've answered.",
-  "Keep the requester in the loop as you go: post a short comment on this issue when triage and each station complete, except the last one. Comments on this issue are the one conversational write this run has; you cannot comment anywhere else.",
-  "Deliver the finished work as a draft pull request. The message you end the run with appears on this issue for you: link the pull request there, and let it stand in for the progress comment for this final step.",
+  `This issue was handed to the factory with the "${FACTORY_LABEL}" label, and this run is unattended.`,
+  'Call the `factory` tool with `mode: "issue"` and the issue number, then report the structured outcome plainly.',
 ].join("\n\n");
 
 /**
@@ -125,25 +123,9 @@ export const FACTORY_INTAKE_TASK = [
  */
 export const MAX_CI_FIX_ATTEMPTS = 2;
 
-/**
- * Task injected when a check suite fails on one of the factory's own pull
- * requests. The session is anchored to that pull request's thread.
- *
- * @remarks
- * The attempt cap is counted from the fix-attempt comments earlier runs
- * posted on the pull request, because each dispatch is a fresh session with
- * no memory of the last one: the thread is the only durable record they
- * share. That's also why the task posts the attempt comment before fixing,
- * not after; a run that dies mid-fix still leaves its mark for the next one
- * to count.
- */
 export const CI_FIX_TASK = [
-  "A CI check suite failed on one of the factory's own pull requests. This run is unattended: nobody is watching to answer a question or approve an action, so never attempt an action that needs approval.",
-  "Before anything else, read the pull request fresh. If the failure belongs to a commit that is no longer the branch head, stop without posting anything.",
-  `Count your own earlier fix-attempt comments on this pull request. If there are already ${MAX_CI_FIX_ATTEMPTS}, do not attempt another fix. Post one comment saying the factory is pausing its automated CI fixes on this pull request to avoid looping, ${MAX_CI_FIX_ATTEMPTS} attempts have not turned the checks green, and further troubleshooting needs a person. Then stop.`,
-  "Otherwise, call diagnose_ci_failure with the pull request number. If nothing is failing by now (its status is passing, pending, cancelled, or no-checks), stop without posting anything. If fix_with_code is false, post one comment naming the failing check, the cause it found (a flaky test, a runner or service failure, or a workflow configuration problem), and that changing the code won't fix it, so a person should rerun or repair the workflow. Then stop; that comment does not count as a fix attempt.",
-  "If the status is failing-no-log, the failing checks' logs could not be read and the cause is unknown: never say the code is fine. Post one comment naming the failing checks with their links and saying their logs weren't readable from here, so a person should look. Then stop; that comment does not count as a fix attempt either.",
-  "If fix_with_code is true, first post a short comment that a CI fix attempt is starting and what looks broken (future runs count these comments to know when to stop). Then run the fix as a revision: send the implementer the pull request's context, its branch name, the failing checks, and the log excerpt, and have the reviewer judge the updated branch. Pushing the fix re-runs the checks; do not open a new pull request.",
+  "A CI check suite failed on one of the factory's own draft pull requests. This run is unattended.",
+  'Call the `factory` tool with `mode: "ci_fix"` and the pull request number, then report the structured outcome plainly.',
 ].join("\n\n");
 
 /**

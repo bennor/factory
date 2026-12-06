@@ -458,7 +458,6 @@ describe("sandbox tooling", () => {
   });
 
   test.each<[string, () => Promise<unknown>]>([
-    ["agent/sandbox.ts", () => import("#sandbox.js")],
     [
       "agent/subagents/analyst/sandbox.ts",
       () => import("#subagents/analyst/sandbox.js"),

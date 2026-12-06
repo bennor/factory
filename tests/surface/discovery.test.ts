@@ -34,49 +34,24 @@ describe("discovery", () => {
 });
 
 describe("the orchestrator's tools", () => {
-  test("are exactly the routing and triage surface, plus a shell for git and gh", () => {
-    expect(discovery.tools).toEqual(
-      [
-        "bash",
-        "diagnose_ci_failure",
-        "glob",
-        "grep",
-        "read_artifact",
-        "read_file",
-        "run_analyst",
-        "run_classifier",
-        "run_implementer",
-        "run_researcher",
-        "run_reviewer",
-        "triage_work_item",
-        "web_fetch",
-        "web_search",
-      ].sort()
-    );
+  test("are strictly the deterministic factory workflow and read_artifact, with zero shell or write tools", () => {
+    expect(discovery.tools).toEqual(["factory", "read_artifact"]);
   });
 
-  test("include a shell, where gh runs, and no gh or git tool beside it", () => {
-    expect(discovery.tools).toContain("bash");
-    expect(discovery.tools).not.toContain("gh");
-    expect(discovery.tools).not.toContain("git");
-  });
-
-  test("include no way to write files and no generic subagent: the orchestrator routes work, it does not write code", () => {
-    // The tools were discovered: an empty list would pass what follows.
-    expect(discovery.tools).toContain("read_file");
-    for (const tool of ["write_file", "edit_file", "agent"]) {
+  test("include no shell, no file editing, no web tools, and no generic subagent", () => {
+    for (const tool of [
+      "bash",
+      "read_file",
+      "write_file",
+      "edit_file",
+      "agent",
+      "web_fetch",
+      "web_search",
+      "gh",
+      "git",
+    ]) {
       expect(discovery.tools).not.toContain(tool);
     }
-  });
-
-  test("include none of the tools this version replaced", () => {
-    expect(discovery.tools.length).toBeGreaterThan(0);
-    const gone = discovery.tools.filter((tool) =>
-      /^github__|user_preferences|factory_brain|push_branch|checkout_branch/.test(
-        tool
-      )
-    );
-    expect(gone).toEqual([]);
   });
 });
 
@@ -91,20 +66,25 @@ describe("the stations", () => {
     ]);
   });
 
-  test.each(["analyst", "implementer", "reviewer"])(
-    "%s uses git and gh in its shell: no gh or git tool, and none of the old branch tools",
-    (station) => {
-      const tools = discovery.stationTools[station] ?? [];
-      expect(tools).toContain("bash");
-      expect(tools).not.toContain("gh");
-      expect(tools).not.toContain("git");
-      expect(tools).not.toContain("push_branch");
-      expect(tools).not.toContain("checkout_branch");
-    }
-  );
-
-  test("the stations that work in the repository have exactly these tools", () => {
-    const workbench = [
+  test("analyst and reviewer are structurally read-only while implementer can write", () => {
+    expect(discovery.stationTools.analyst).toEqual([
+      "bash",
+      "glob",
+      "grep",
+      "read_artifact",
+      "read_file",
+      "save_artifact",
+      "web_fetch",
+    ]);
+    expect(discovery.stationTools.reviewer).toEqual([
+      "bash",
+      "glob",
+      "grep",
+      "read_artifact",
+      "read_file",
+      "web_fetch",
+    ]);
+    expect(discovery.stationTools.implementer).toEqual([
       "bash",
       "edit_file",
       "glob",
@@ -113,43 +93,10 @@ describe("the stations", () => {
       "read_file",
       "web_fetch",
       "write_file",
-    ];
-    expect(discovery.stationTools.implementer).toEqual(workbench);
-    expect(discovery.stationTools.reviewer).toEqual(workbench);
-    expect(discovery.stationTools.analyst).toEqual(
-      [...workbench, "save_artifact"].sort()
-    );
-  });
-
-  test("the stations that do not work in the repository have exactly these tools, and no GitHub tool", () => {
-    const basics = [
-      "bash",
-      "edit_file",
-      "read_file",
-      "web_fetch",
-      "write_file",
-    ];
-    expect(discovery.stationTools.classifier).toEqual(basics);
-    expect(discovery.stationTools.researcher).toEqual(
-      [...basics, "save_artifact"].sort()
-    );
-  });
-
-  test("no agent has a tool named gh or git: both are programs in the shell now", () => {
-    // Every agent was discovered with tools: a missing list would pass.
-    expect(Object.keys(discovery.stationTools).sort()).toEqual([
-      "analyst",
-      "classifier",
-      "implementer",
-      "researcher",
-      "reviewer",
     ]);
-    const lists = [discovery.tools, ...Object.values(discovery.stationTools)];
-    for (const tools of lists) {
-      expect(tools.length).toBeGreaterThan(0);
-      expect(tools.filter((tool) => tool === "gh" || tool === "git")).toEqual(
-        []
-      );
+    for (const readOnly of ["analyst", "reviewer"]) {
+      expect(discovery.stationTools[readOnly]).not.toContain("write_file");
+      expect(discovery.stationTools[readOnly]).not.toContain("edit_file");
     }
   });
 });

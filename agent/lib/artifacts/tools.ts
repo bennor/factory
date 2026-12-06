@@ -49,9 +49,10 @@ export const saveArtifactTool = () =>
      *
      * @returns The `id` to hand along, or `saved: false` with an `error`.
      */
-    async execute({ kind, title, markdown }) {
+    async execute({ kind, title, markdown }, ctx) {
+      const rootSessionId = ctx.session.parent?.rootSessionId ?? ctx.session.id;
       const id = artifactId(kind, title);
-      const key = artifactKey(id);
+      const key = artifactKey(id, rootSessionId);
       if (!key) {
         return { error: "Could not build a valid artifact id.", saved: false };
       }
@@ -123,8 +124,9 @@ export const readArtifactTool = () =>
      * @returns `found: true` with the document, or `found: false` for an
      * invalid id, a missing artifact, or a failed read.
      */
-    async execute({ id }) {
-      const key = artifactKey(id);
+    async execute({ id }, ctx) {
+      const rootSessionId = ctx.session.parent?.rootSessionId ?? ctx.session.id;
+      const key = artifactKey(id, rootSessionId);
       if (!key) {
         return { found: false };
       }

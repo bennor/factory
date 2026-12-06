@@ -439,11 +439,10 @@ describe("onCheckSuite: red CI on the factory's own pull requests", () => {
     expect(onCheckSuite(context().ctx, suite(overrides))).toBeNull();
   });
 
-  test("the task caps the loop and routes through diagnosis first", () => {
+  test("the task delegates to the deterministic factory ci_fix workflow", () => {
     expect(MAX_CI_FIX_ATTEMPTS).toBe(2);
-    expect(CI_FIX_TASK).toContain("diagnose_ci_failure");
-    expect(CI_FIX_TASK).toContain("fix_with_code");
-    expect(CI_FIX_TASK).toContain(`already ${MAX_CI_FIX_ATTEMPTS}`);
+    expect(CI_FIX_TASK).toContain("factory");
+    expect(CI_FIX_TASK).toContain('mode: "ci_fix"');
   });
 });
 

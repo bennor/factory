@@ -14,8 +14,8 @@ assertProductionSafety();
  */
 export const SESSION_OUTPUT_TOKEN_LIMIT = 100_000;
 
-/** eve's default cap on uncached input tokens per session window. */
-export const SESSION_INPUT_TOKEN_LIMIT = 40_000_000;
+/** Tightened cap on uncached input tokens per unattended session window. */
+export const SESSION_INPUT_TOKEN_LIMIT = 4_000_000;
 
 /**
  * Root agent runtime configuration: the model and session budget for
