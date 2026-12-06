@@ -3,8 +3,10 @@ import { createGitHubClient } from "../github/api.js";
 import {
   buildRunUrl,
   dashboardBaseFromToken,
+  parseVercelPreviewComments,
   pickPreviewDeployments,
   previewFrom,
+  previewsFromCommitStatuses,
   summariseChecks,
 } from "./run-links.js";
 import {
@@ -100,11 +102,13 @@ async function fetchLiveStatus(
   let previews: readonly RunPreview[] = fallbackPreviews;
   let checks: RunChecks | null = fallbackChecks;
 
-  const [deploymentsRes, checksRes, statusesRes] = await Promise.allSettled([
-    client.listDeployments(livePr.headSha),
-    client.listCheckRunsDetailed(livePr.headSha),
-    client.listCommitStatuses(livePr.headSha),
-  ]);
+  const [deploymentsRes, checksRes, statusesRes, commentsRes] =
+    await Promise.allSettled([
+      client.listDeployments(livePr.headSha),
+      client.listCheckRunsDetailed(livePr.headSha),
+      client.listCommitStatuses(livePr.headSha),
+      client.listIssueComments(prNumber),
+    ]);
 
   if (deploymentsRes.status === "fulfilled") {
     const picked = pickPreviewDeployments(deploymentsRes.value);
@@ -117,7 +121,17 @@ async function fetchLiveStatus(
       )
     );
     previews = picked.map((dep, idx) => previewFrom(dep, statuses[idx]));
-  } else {
+  }
+
+  // Fallback when GitHub Deployments are disabled on the repo/team: read the
+  // structured `vercel[bot]` PR comment or Vercel commit status.
+  if (previews.length === 0 && commentsRes.status === "fulfilled") {
+    previews = parseVercelPreviewComments(commentsRes.value);
+  }
+  if (previews.length === 0 && statusesRes.status === "fulfilled") {
+    previews = previewsFromCommitStatuses(statusesRes.value);
+  }
+  if (previews.length === 0 && deploymentsRes.status === "rejected") {
     errors.push("Could not read preview deployments from GitHub.");
   }
 
@@ -182,6 +196,13 @@ export async function resolveRunStatus(
         pr: live.pullRequest,
         previews: live.previews,
         status: "completed",
+      }).catch(() => undefined);
+    } else if (
+      live.previews.length > 0 &&
+      (record.previews === null || record.previews.length === 0)
+    ) {
+      await patchRun(record.id, {
+        previews: live.previews,
       }).catch(() => undefined);
     }
     return buildStatusView({

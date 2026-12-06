@@ -97,10 +97,18 @@ export default async function RepositoriesPage() {
               <thead>
                 <tr>
                   <th scope="col">Repository</th>
-                  <th scope="col">Issues</th>
-                  <th scope="col">Active</th>
-                  <th scope="col">Awaiting review</th>
-                  <th scope="col">Total runs</th>
+                  <th className="vbg-numeric" scope="col">
+                    Issues
+                  </th>
+                  <th className="vbg-numeric" scope="col">
+                    Active
+                  </th>
+                  <th className="vbg-numeric" scope="col">
+                    Awaiting review
+                  </th>
+                  <th className="vbg-numeric" scope="col">
+                    Total runs
+                  </th>
                   <th scope="col">Last activity</th>
                   <th scope="col">GitHub</th>
                 </tr>
@@ -122,7 +130,7 @@ export default async function RepositoriesPage() {
                     <td className="vbg-mono vbg-numeric">{row.active}</td>
                     <td className="vbg-mono vbg-numeric">{row.awaiting}</td>
                     <td className="vbg-mono vbg-numeric">{row.runs}</td>
-                    <td className="vbg-mono vbg-numeric">
+                    <td className="vbg-mono">
                       {formatShortTime(row.latestAt)}
                     </td>
                     <td>

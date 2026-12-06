@@ -21,6 +21,8 @@ const DASHBOARD_BASE_PATTERN =
 const RUN_ID_PATTERN = /^wrun_[A-Za-z0-9]{8,64}$/;
 const SKIPPED_DESCRIPTION = /^skipped\b/i;
 const AGENT_RUNS_PATH = "/observability/agent-runs/";
+const VERCEL_COMMENT_META = /^\[vc\]:\s*#[^:]+:([A-Za-z0-9+/=]+)/m;
+const PREVIEW_LINK_PATTERN = /\[Preview\]\((https:\/\/[^)\s]+)\)/;
 
 export interface GitHubDeploymentItem {
   readonly created_at?: string;
@@ -113,6 +115,131 @@ export function previewFrom(
     state: previewStateOf(status?.state, status?.description),
     url: safeUrl(status?.environment_url),
   };
+}
+
+interface VercelCommentProject {
+  readonly inspectorUrl?: unknown;
+  readonly name?: unknown;
+  readonly nextCommitStatus?: unknown;
+  readonly previewUrl?: unknown;
+}
+
+function normalizeHttpsUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "") {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+    return safeUrl(trimmed);
+  }
+  return safeUrl(`https://${trimmed}`);
+}
+
+function vercelStatusToPreviewState(status: unknown): PreviewState {
+  if (typeof status !== "string") {
+    return "ready";
+  }
+  const upper = status.toUpperCase();
+  if (upper === "DEPLOYED" || upper === "READY") {
+    return "ready";
+  }
+  if (upper === "FAILED" || upper === "ERROR" || upper === "CANCELED") {
+    return "failed";
+  }
+  if (upper === "IGNORED" || upper === "SKIPPED") {
+    return "skipped";
+  }
+  return "pending";
+}
+
+/**
+ * Fallback preview extractor reading `vercel[bot]` pull request comments when
+ * GitHub Deployments are disabled on a team.
+ */
+export function parseVercelPreviewComments(
+  comments: readonly {
+    readonly authorLogin: string;
+    readonly body: string;
+    readonly isBot: boolean;
+  }[]
+): RunPreview[] {
+  const vercelComments = comments.filter(
+    (c) => c.isBot && c.authorLogin.toLowerCase() === "vercel[bot]"
+  );
+  const latest = vercelComments.at(-1);
+  if (!latest) {
+    return [];
+  }
+
+  const metaMatch: RegExpExecArray | null = VERCEL_COMMENT_META.exec(
+    latest.body
+  );
+  const encodedPayload = metaMatch ? metaMatch[1] : undefined;
+  if (encodedPayload) {
+    try {
+      const decoded = JSON.parse(
+        Buffer.from(encodedPayload, "base64").toString("utf8")
+      ) as { readonly projects?: readonly VercelCommentProject[] };
+      if (Array.isArray(decoded.projects) && decoded.projects.length > 0) {
+        return decoded.projects
+          .map((project): RunPreview | null => {
+            const url = normalizeHttpsUrl(project.previewUrl);
+            const inspectorUrl = normalizeHttpsUrl(project.inspectorUrl);
+            if (!(url || inspectorUrl)) {
+              return null;
+            }
+            const name =
+              typeof project.name === "string" && project.name.trim() !== ""
+                ? `Preview – ${project.name.trim()}`
+                : "Preview";
+            return {
+              inspectorUrl,
+              name,
+              state: vercelStatusToPreviewState(project.nextCommitStatus),
+              url,
+            };
+          })
+          .filter((entry): entry is RunPreview => entry !== null)
+          .slice(0, MAX_PREVIEWS);
+      }
+    } catch {
+      // Fall through to markdown link parsing.
+    }
+  }
+
+  const linkMatch: RegExpExecArray | null = PREVIEW_LINK_PATTERN.exec(
+    latest.body
+  );
+  const url = safeUrl(linkMatch ? linkMatch[1] : null);
+  return url
+    ? [{ inspectorUrl: null, name: "Preview", state: "ready", url }]
+    : [];
+}
+
+/**
+ * Fallback preview extractor from Vercel GitHub commit statuses when neither
+ * GitHub Deployments nor a `vercel[bot]` comment is available.
+ */
+export function previewsFromCommitStatuses(
+  statuses: readonly GitHubCommitStatusItem[]
+): RunPreview[] {
+  return statuses
+    .filter((s) => s.context.toLowerCase().startsWith("vercel"))
+    .map((s): RunPreview => {
+      let state: PreviewState = "pending";
+      if (s.state === "success") {
+        state = "ready";
+      } else if (s.state === "failure" || s.state === "error") {
+        state = "failed";
+      }
+      return {
+        inspectorUrl: safeUrl(s.target_url),
+        name: s.context,
+        state,
+        url: safeUrl(s.target_url),
+      };
+    })
+    .slice(0, MAX_PREVIEWS);
 }
 
 const PASSING_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);

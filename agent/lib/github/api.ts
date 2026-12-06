@@ -22,11 +22,21 @@ const REST_SCOPE_PERMISSIONS: Readonly<
   >
 > = {
   "repo-read": {
-    optional: ["actions:read", "checks:read", "statuses:read"],
+    optional: [
+      "actions:read",
+      "checks:read",
+      "deployments:read",
+      "statuses:read",
+    ],
     required: ["contents:read", "issues:read", "pull_requests:read"],
   },
   "repo-triage": {
-    optional: ["actions:read", "checks:read", "statuses:read"],
+    optional: [
+      "actions:read",
+      "checks:read",
+      "deployments:read",
+      "statuses:read",
+    ],
     required: ["contents:read", "issues:write", "pull_requests:write"],
   },
 };

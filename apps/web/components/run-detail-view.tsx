@@ -158,7 +158,9 @@ function StationRunsSection({
             <tr>
               <th scope="col">Station</th>
               <th scope="col">Status</th>
-              <th scope="col">Duration</th>
+              <th className="vbg-numeric" scope="col">
+                Duration
+              </th>
               <th scope="col">Agent Run</th>
             </tr>
           </thead>
@@ -709,9 +711,7 @@ export function RunDetailView({
             <tbody>
               {record.events.map((event) => (
                 <tr key={`${event.at}-${event.stage}-${event.detail}`}>
-                  <td className="vbg-mono vbg-numeric">
-                    {formatTimestamp(event.at)}
-                  </td>
+                  <td className="vbg-mono">{formatTimestamp(event.at)}</td>
                   <td className="vbg-mono">{event.stage}</td>
                   <td>{event.detail}</td>
                 </tr>

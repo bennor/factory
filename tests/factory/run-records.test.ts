@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, test } from "vitest";
 import {
   buildRunUrl,
   dashboardBaseFromToken,
+  parseVercelPreviewComments,
   pickPreviewDeployments,
   previewFrom,
+  previewsFromCommitStatuses,
   safeUrl,
   summariseChecks,
 } from "#lib/factory/run-links.js";
@@ -203,5 +205,52 @@ describe("run-links", () => {
     expect(summary.passed).toBe(1);
     expect(summary.pending).toBe(1);
     expect(summary.items[0]?.name).toBe("vitest");
+  });
+
+  test("extracts preview URLs from vercel[bot] PR comments and Vercel commit statuses", () => {
+    const encoded = Buffer.from(
+      JSON.stringify({
+        projects: [
+          {
+            inspectorUrl:
+              "https://vercel.com/vercel-internal-playground/banking-demo-app/Fm59",
+            name: "banking-demo-app",
+            nextCommitStatus: "DEPLOYED",
+            previewUrl: "banking-demo-app-git-feat.playground-vercel.tools",
+          },
+        ],
+      })
+    ).toString("base64");
+    const fromComment = parseVercelPreviewComments([
+      {
+        authorLogin: "vercel[bot]",
+        body: `[vc]: #sig:${encoded}\n[Preview](https://banking-demo-app-git-feat.playground-vercel.tools)`,
+        isBot: true,
+      },
+    ]);
+    expect(fromComment).toEqual([
+      {
+        inspectorUrl:
+          "https://vercel.com/vercel-internal-playground/banking-demo-app/Fm59",
+        name: "Preview – banking-demo-app",
+        state: "ready",
+        url: "https://banking-demo-app-git-feat.playground-vercel.tools",
+      },
+    ]);
+
+    const fromStatus = previewsFromCommitStatuses([
+      {
+        context: "Vercel",
+        description: "Deployment has completed",
+        state: "success",
+        target_url:
+          "https://vercel.com/vercel-internal-playground/banking-demo-app/Fm59",
+      },
+    ]);
+    expect(fromStatus[0]).toMatchObject({
+      name: "Vercel",
+      state: "ready",
+      url: "https://vercel.com/vercel-internal-playground/banking-demo-app/Fm59",
+    });
   });
 });
