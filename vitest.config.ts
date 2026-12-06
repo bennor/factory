@@ -24,6 +24,7 @@ export default defineConfig({
       FACTORY_REPO: "acme/widgets",
       FACTORY_REPOS: "acme/widgets,acme/portal",
       FACTORY_SANDBOX_EGRESS: "open",
+      FACTORY_SIGNED_COMMITS: "0",
       GITHUB_CONNECTOR: "github/test-agent",
     },
     environment: "node",

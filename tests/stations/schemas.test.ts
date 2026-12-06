@@ -123,6 +123,14 @@ const SAMPLES: Record<string, JsonObject> = {
         pass: true,
       },
     ],
+    reviewed_sha: "a".repeat(40),
+    screenshots: [
+      {
+        caption: "Login view",
+        route: "/login",
+        url: "https://blob.vercel-storage.com/evidence/sess/login.png",
+      },
+    ],
     suggestions: ["Consider logging the null case."],
     summary: "Approve: both criteria pass and the change is minimal.",
     verdict: "approve",

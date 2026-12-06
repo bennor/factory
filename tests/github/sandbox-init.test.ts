@@ -119,7 +119,16 @@ describe("factoryInit: a station's checkout", () => {
           ? step.command.split(" ").slice(0, 2).join(" ")
           : `policy:${step.policy === "allow-all" ? "open" : "lease"}`
       )
-    ).toEqual(["git config", "policy:lease", CLONE, "policy:open", "cd repo"]);
+    ).toEqual([
+      "git config",
+      "policy:lease",
+      CLONE,
+      "policy:open",
+      "if [",
+      "policy:open",
+      "cd repo",
+      "policy:open",
+    ]);
     expect(CLONE).toBe("/usr/bin/git clone");
     // Without the safe.directory entries every git command in the session
     // dies on "dubious ownership": the checkout belongs to the builder uid.
@@ -200,9 +209,10 @@ describe("factoryInit: a station's checkout", () => {
       kind: "policy",
       policy: "allow-all",
     });
-    expect(steps.slice(setupIndex).some((step) => step.kind === "policy")).toBe(
-      false
-    );
+    expect(steps.at(-1)).toEqual({
+      kind: "policy",
+      policy: "allow-all",
+    });
     const setup = steps[setupIndex];
     expect(setup?.kind === "run" && setup.env).toBeUndefined();
     expect(
@@ -236,11 +246,11 @@ describe("factoryInit: a station's checkout", () => {
     expect(commands[0]).toMatch(/user\.email "[^"]+"$/);
   });
 
-  test("without a setup command, nothing runs after the clone", async () => {
+  test("without a setup command, only git config, clone, and base AGENTS.md copy run", async () => {
     const { sandbox, steps } = fakeSandbox();
     await factoryInit(sandbox, lease().dependencies);
     expect(steps.at(-1)).toEqual({ kind: "policy", policy: "allow-all" });
-    expect(steps.filter((step) => step.kind === "run")).toHaveLength(2);
+    expect(steps.filter((step) => step.kind === "run")).toHaveLength(3);
   });
 
   test("a repository the app cannot see is reported as a missing repository, and the lease still ends", async () => {
@@ -472,9 +482,27 @@ describe("sandbox tooling", () => {
     ],
   ])("%s creates its environment with those options", async (_path, load) => {
     const { environment } = (await load()) as {
-      environment: { createOptions: unknown };
+      environment: {
+        createOptions: {
+          env: Record<string, string>;
+          keepLastSnapshots: unknown;
+          resources: unknown;
+          snapshotExpiration: unknown;
+        };
+      };
     };
-    expect(environment.createOptions).toBe(FACTORY_SANDBOX_CREATE_OPTIONS);
+    expect(environment.createOptions.env.FACTORY_TOOLING_VERSION).toBe(
+      FACTORY_TOOLING_VERSION
+    );
+    expect(environment.createOptions.keepLastSnapshots).toEqual(
+      FACTORY_SANDBOX_CREATE_OPTIONS.keepLastSnapshots
+    );
+    expect(environment.createOptions.resources).toEqual(
+      FACTORY_SANDBOX_CREATE_OPTIONS.resources
+    );
+    expect(environment.createOptions.snapshotExpiration).toBe(
+      FACTORY_SANDBOX_CREATE_OPTIONS.snapshotExpiration
+    );
   });
 
   test("the installer puts gh and pnpm in place and checks the paths the tools invoke", async () => {

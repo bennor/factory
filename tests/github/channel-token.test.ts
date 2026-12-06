@@ -181,7 +181,7 @@ describe("the channel is wired to the narrowed token", () => {
     recorded.tokenRequests.length = 0;
   });
 
-  test("the channel's installationToken asks Connect for the repo-triage permissions on the factory repository alone", async () => {
+  test("the channel's installationToken asks Connect for the repo-triage permissions across the allowlisted repositories", async () => {
     const { credentials } = await channelConfig();
     expect(await credentials.installationToken()).toBe(
       "ghs_FROMCONNECT0123456789abcdefghijklmn"
@@ -197,11 +197,8 @@ describe("the channel is wired to the narrowed token", () => {
                 "contents:read",
                 "issues:write",
                 "pull_requests:write",
-                "actions:read",
-                "checks:read",
-                "statuses:read",
               ],
-              repositories: ["widgets"],
+              repositories: ["widgets", "portal"],
               type: "github_app_installation",
             },
           ],

@@ -397,13 +397,13 @@ const expectNeverOpen = (steps: readonly Step[]) => {
   }
 };
 
-describe("a lease in restricted mode: attach over the allowlist, return to the allowlist", () => {
+describe("a lease in restricted mode: attach over the allowlist, return to deny-all", () => {
   test("a gh command the runtime runs", async () => {
     const { sandbox, steps } = fakeSandbox();
     await runGh(sandbox, gh("issue", "view", "12"), "repo-read", dependencies);
     expect(policiesOf(steps)).toEqual([
       leasePolicy("gh", TOKEN, "factory-egress"),
-      basePolicy(),
+      "deny-all",
     ]);
     expectNeverOpen(steps);
   });
@@ -413,7 +413,7 @@ describe("a lease in restricted mode: attach over the allowlist, return to the a
     await runGitPush(sandbox, "factory/bug-fix-login", dependencies);
     expect(policiesOf(steps)).toEqual([
       leasePolicy("git", TOKEN, "factory-egress"),
-      basePolicy(),
+      "deny-all",
     ]);
     expectNeverOpen(steps);
   });
@@ -423,22 +423,22 @@ describe("a lease in restricted mode: attach over the allowlist, return to the a
     await withShellLease(sandbox, dependencies, async () => "ran");
     expect(policiesOf(steps)).toEqual([
       leasePolicy("shell", TOKEN, "factory-egress"),
-      basePolicy(),
+      "deny-all",
     ]);
     expectNeverOpen(steps);
   });
 
-  test("a command that fails still returns the sandbox to the allowlist", async () => {
+  test("a command that fails still returns the sandbox to deny-all", async () => {
     const { sandbox, steps } = fakeSandbox();
     await expect(
       withShellLease(sandbox, dependencies, async () => {
         throw new Error("command blew up");
       })
     ).rejects.toThrow("command blew up");
-    expect(policiesOf(steps).at(-1)).toEqual(basePolicy());
+    expect(policiesOf(steps).at(-1)).toEqual("deny-all");
   });
 
-  test("the reset is retried, each time with the allowlist, never with allow-all", async () => {
+  test("the reset is retried, each time with deny-all, never with allow-all", async () => {
     const { sandbox, steps } = fakeSandbox(() => ({}), {
       resetFailures: LEASE_RESET_ATTEMPTS - 1,
     });
@@ -446,48 +446,49 @@ describe("a lease in restricted mode: attach over the allowlist, return to the a
     const policies = policiesOf(steps);
     expect(policies).toHaveLength(1 + LEASE_RESET_ATTEMPTS);
     expect(policies.slice(1)).toEqual(
-      new Array(LEASE_RESET_ATTEMPTS).fill(basePolicy())
+      new Array(LEASE_RESET_ATTEMPTS).fill("deny-all")
     );
     expectNeverOpen(steps);
   });
 
-  test("two leases in a row leave the same base policy between them", async () => {
+  test("two leases in a row leave deny-all between them", async () => {
     const { sandbox, steps } = fakeSandbox();
     await runGh(sandbox, gh("issue", "view", "12"), "repo-read", dependencies);
     await runGitPush(sandbox, "factory/bug-fix-login", dependencies);
     const policies = policiesOf(steps);
-    expect(policies[1]).toEqual(basePolicy());
-    expect(policies[3]).toEqual(basePolicy());
-    expect(credentialHosts(policies[1] as Policy)).toEqual([]);
+    expect(policies[1]).toEqual("deny-all");
+    expect(policies[3]).toEqual("deny-all");
   });
 
   test("the policy in force after a lease carries no credential at all", async () => {
     const { sandbox, steps } = fakeSandbox();
     await runGitPush(sandbox, "factory/bug-fix-login", dependencies);
     expect(JSON.stringify(policiesOf(steps).at(-1))).not.toContain(TOKEN);
-    expect(credentialHosts(policiesOf(steps).at(-1) as Policy)).toEqual([]);
+    expect(policiesOf(steps).at(-1)).toEqual("deny-all");
   });
 
-  test("a host added by the deployer is reachable during a lease and after it", async () => {
+  test("a host added by the deployer is reachable during a lease and locked down after", async () => {
     vi.stubEnv(ALLOWED_DOMAINS_ENV, "npm.example.com");
     const { sandbox, steps } = fakeSandbox();
     await runGitPush(sandbox, "factory/bug-fix-login", dependencies);
-    // The lease going on, and the lease coming off.
     expect(policiesOf(steps)).toHaveLength(2);
-    for (const policy of policiesOf(steps)) {
-      expect(hostsOf(policy)).toContain("npm.example.com");
-    }
+    expect(hostsOf(policiesOf(steps)[0] as Policy)).toContain(
+      "npm.example.com"
+    );
+    expect(policiesOf(steps)[1]).toEqual("deny-all");
   });
 });
 
 describe("a station session in restricted mode", () => {
-  test("the clone is leased over the allowlist, and the setup command runs on the allowlist with no credential", async () => {
+  test("the clone is leased, setup runs on the allowlist, and execution drops to deny-all", async () => {
     vi.stubEnv("FACTORY_SETUP_COMMAND", "pnpm install");
     const { sandbox, steps } = fakeSandbox();
     await factoryInit(sandbox as never, dependencies);
     expect(policiesOf(steps)).toEqual([
       leasePolicy("git", TOKEN, "factory-egress"),
+      "deny-all",
       basePolicy(),
+      "deny-all",
     ]);
     const setup = steps.findIndex(
       (step) =>
@@ -586,18 +587,22 @@ describe("every factory sandbox opens with the base policy", () => {
   };
   const PATHS = Object.keys(SANDBOX_MODULES);
 
-  interface SandboxModule {
-    default: () => Promise<unknown>;
-    environment: { opened: { networkPolicy?: Policy }[] };
-  }
-
   /** Runs a sandbox module's own definition against the fake environment. */
   const openedWith = async (path: string) => {
-    const module = (await SANDBOX_MODULES[path]?.()) as SandboxModule;
+    const module = (await SANDBOX_MODULES[path]?.()) as unknown as {
+      default: (ctx: unknown) => Promise<unknown>;
+      environment: { opened: { networkPolicy?: Policy }[] };
+    };
     module.environment.opened.length = 0;
-    await expect(module.default()).rejects.toThrow(
-      "the fake environment opens nothing"
-    );
+    await expect(
+      module.default({
+        session: {
+          auth: { current: null, initiator: null },
+          id: "sess_test",
+          turn: { id: "turn_test" },
+        },
+      })
+    ).rejects.toThrow("the fake environment opens nothing");
     return module.environment.opened;
   };
 
@@ -641,7 +646,10 @@ describe("every factory sandbox opens with the base policy", () => {
     expect(sources).toContain("agent/lib/github/egress.ts");
     // The scanner does find the literal where it belongs, and skips the
     // mention of it in that file's doc comment.
-    expect(literals("agent/lib/github/egress.ts")).toEqual(['"allow-all"']);
+    expect(literals("agent/lib/github/egress.ts")).toEqual([
+      '"allow-all"',
+      '"allow-all"',
+    ]);
     const elsewhere = sources
       .filter((path) => path !== "agent/lib/github/egress.ts")
       .filter((path) => literals(path).length > 0);

@@ -80,17 +80,14 @@ afterEach(() => {
 });
 
 describe("signedCommits: the deployer's switch", () => {
-  test("off unless the deployer turns it on", () => {
+  test("on by default unless explicitly disabled with 0", () => {
     vi.stubEnv(SIGNED_COMMITS_ENV, "");
-    expect(signedCommits()).toBe(false);
-  });
-
-  test.each(["1", " 1 "])("%j turns it on", (value) => {
-    vi.stubEnv(SIGNED_COMMITS_ENV, value);
+    expect(signedCommits()).toBe(true);
+    vi.stubEnv(SIGNED_COMMITS_ENV, "1");
     expect(signedCommits()).toBe(true);
   });
 
-  test.each(["0", "true", "yes", "on"])("%j is not the opt-in", (value) => {
+  test.each(["0", " 0 "])("%j turns it off", (value) => {
     vi.stubEnv(SIGNED_COMMITS_ENV, value);
     expect(signedCommits()).toBe(false);
   });
@@ -379,8 +376,8 @@ describe("runGitPush with FACTORY_SIGNED_COMMITS=1: how the runtime leases the r
     expect(steps.at(-1)).toEqual({ kind: "policy", policy: "allow-all" });
   });
 
-  test("without the setting the push is the plain git push it always was, and no script is written", async () => {
-    vi.stubEnv(SIGNED_COMMITS_ENV, "");
+  test("with FACTORY_SIGNED_COMMITS=0 the push falls back to plain git push and no script is written", async () => {
+    vi.stubEnv(SIGNED_COMMITS_ENV, "0");
     const { sandbox, steps } = recordingSandbox();
     await runGitPush(sandbox, "factory/bug-x", {
       id: () => "signed-test",
