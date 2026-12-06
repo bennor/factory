@@ -142,3 +142,96 @@ export function taskTypeLabel(run: RunRecord): string {
   }
   return run.triage?.type ?? "untriaged";
 }
+
+/** True when a run has finished or its associated PR has been merged or closed. */
+export function isCompletedRun(run: RunRecord): boolean {
+  if (run.pr && run.pr.state !== "open") {
+    return true;
+  }
+  return run.status === "completed";
+}
+
+export interface DisplayStatus {
+  readonly dot: string;
+  readonly groupLabel: string;
+  readonly label: string;
+  readonly order: number;
+}
+
+/** Resolve human-readable run status, reflecting merged or closed PRs cleanly. */
+export function displayRunStatus(run: RunRecord): DisplayStatus {
+  if (run.pr?.state === "merged") {
+    return {
+      dot: "vbg-custom-dot-success",
+      groupLabel: "Closed",
+      label: "Closed (Merged)",
+      order: 3,
+    };
+  }
+  if (run.pr?.state === "closed") {
+    return {
+      dot: "vbg-custom-dot-muted",
+      groupLabel: "Closed",
+      label: "Closed",
+      order: 3,
+    };
+  }
+  switch (run.status) {
+    case "running":
+      return {
+        dot: "vbg-custom-dot-active",
+        groupLabel: "Active",
+        label: "Active",
+        order: 0,
+      };
+    case "awaiting_review":
+      return {
+        dot: "vbg-custom-dot-review",
+        groupLabel: "Awaiting review",
+        label: "Awaiting review",
+        order: 1,
+      };
+    case "needs_clarification":
+      return {
+        dot: "vbg-custom-dot-review",
+        groupLabel: "Needs clarification",
+        label: "Needs clarification",
+        order: 2,
+      };
+    case "completed":
+      return {
+        dot: "vbg-custom-dot-success",
+        groupLabel: "Completed",
+        label: "Completed",
+        order: 3,
+      };
+    case "exhausted":
+      return {
+        dot: "vbg-custom-dot-error",
+        groupLabel: "Needs attention",
+        label: "Needs attention",
+        order: 4,
+      };
+    case "failed":
+      return {
+        dot: "vbg-custom-dot-error",
+        groupLabel: "Failed",
+        label: "Failed",
+        order: 5,
+      };
+    case "rejected":
+      return {
+        dot: "vbg-custom-dot-error",
+        groupLabel: "Rejected",
+        label: "Rejected",
+        order: 6,
+      };
+    default:
+      return {
+        dot: "vbg-custom-dot-muted",
+        groupLabel: "Completed",
+        label: "Completed",
+        order: 3,
+      };
+  }
+}

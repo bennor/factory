@@ -2,6 +2,7 @@ import type { RunRecord } from "../../../agent/lib/factory/run-record.js";
 import {
   type RunStatusView,
   resolveRunStatus,
+  syncOpenPullRequestStates,
 } from "../../../agent/lib/factory/run-status.js";
 import { listRuns, readRun } from "../../../agent/lib/factory/run-store.js";
 import { ALLOWED_REPO_LIST } from "../../../agent/lib/repos.js";
@@ -145,7 +146,8 @@ export async function loadDashboardRuns(): Promise<{
       truncated: false,
     };
   }
-  const { runs, truncated } = await listRuns(100);
+  const { runs: rawRuns, truncated } = await listRuns(100);
+  const runs = await syncOpenPullRequestStates(rawRuns).catch(() => rawRuns);
   return {
     allowedRepos: ALLOWED_REPO_LIST.map((r) => r.fullName),
     isMock: false,
@@ -204,10 +206,25 @@ export async function loadDashboardRunDetail(id: string): Promise<{
     runUrl: record.runUrl,
     skippedPreviews: [],
   };
+  const updatedRecord: RunRecord =
+    status.pullRequest && status.pullRequest.state !== "open"
+      ? {
+          ...record,
+          completedAt: record.completedAt ?? new Date().toISOString(),
+          pr: status.pullRequest,
+          stage: "done",
+          status: "completed",
+        }
+      : record;
   return {
     isMock: false,
-    record,
-    siblingRuns: siblingRuns.length > 0 ? siblingRuns : [record],
+    record: updatedRecord,
+    siblingRuns:
+      siblingRuns.length > 0
+        ? siblingRuns.map((item) =>
+            item.id === updatedRecord.id ? updatedRecord : item
+          )
+        : [updatedRecord],
     status,
   };
 }

@@ -9,61 +9,17 @@ import {
   useMemo,
   useState,
 } from "react";
-import type {
-  RunRecord,
-  RunStatus,
-} from "../../../agent/lib/factory/run-record.js";
+import type { RunRecord } from "../../../agent/lib/factory/run-record.js";
 import {
+  displayRunStatus,
   groupRunsByIssue,
+  isCompletedRun,
   taskTypeLabel,
   type WorkItem,
 } from "../lib/work-items.js";
 import { PipelineBar } from "./pipeline-bar.js";
 
 type GroupMode = "status" | "repo" | "type" | "none";
-
-const STATUS_META: Readonly<
-  Record<
-    RunStatus,
-    { readonly dot: string; readonly label: string; readonly order: number }
-  >
-> = {
-  awaiting_review: {
-    dot: "vbg-custom-dot-review",
-    label: "Awaiting review",
-    order: 1,
-  },
-  completed: {
-    dot: "vbg-custom-dot-success",
-    label: "Completed",
-    order: 3,
-  },
-  exhausted: {
-    dot: "vbg-custom-dot-error",
-    label: "Needs attention",
-    order: 4,
-  },
-  failed: {
-    dot: "vbg-custom-dot-error",
-    label: "Failed",
-    order: 5,
-  },
-  needs_clarification: {
-    dot: "vbg-custom-dot-review",
-    label: "Needs clarification",
-    order: 2,
-  },
-  rejected: {
-    dot: "vbg-custom-dot-error",
-    label: "Rejected",
-    order: 6,
-  },
-  running: {
-    dot: "vbg-custom-dot-active",
-    label: "Active",
-    order: 0,
-  },
-};
 
 const GROUP_OPTIONS: readonly {
   readonly id: GroupMode;
@@ -102,8 +58,8 @@ function groupMetaFor(
   groupBy: Exclude<GroupMode, "none">
 ): { readonly key: string; readonly label: string; readonly order: number } {
   if (groupBy === "status") {
-    const { label, order } = STATUS_META[item.latest.status];
-    return { key: label, label, order };
+    const { groupLabel, order } = displayRunStatus(item.latest);
+    return { key: groupLabel, label: groupLabel, order };
   }
   if (groupBy === "repo") {
     return { key: item.repo, label: item.repo, order: 0 };
@@ -115,7 +71,7 @@ function groupMetaFor(
 function WorkItemRow({ item }: { readonly item: WorkItem }) {
   const [expanded, setExpanded] = useState(false);
   const { latest, runs } = item;
-  const meta = STATUS_META[latest.status];
+  const meta = displayRunStatus(latest);
   const previewUrl = firstReadyPreviewUrl(latest);
   const sha = latest.diffGate?.headSha
     ? latest.diffGate.headSha.slice(0, 7)
@@ -230,7 +186,7 @@ function WorkItemRow({ item }: { readonly item: WorkItem }) {
           <ul className="vbg-custom-history-list">
             {runs.map((run, index) => {
               const attemptNum = totalRuns - index;
-              const runMeta = STATUS_META[run.status];
+              const runMeta = displayRunStatus(run);
               const isLatest = index === 0;
               let runSuffix = "";
               if (isLatest) {
@@ -305,6 +261,7 @@ export function TaskBoard({
   const [groupBy, setGroupBy] = useState<GroupMode>("status");
   const [repoFilter, setRepoFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [includeCompleted, setIncludeCompleted] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -348,6 +305,17 @@ export function TaskBoard({
     []
   );
 
+  const handleIncludeCompletedChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      setIncludeCompleted(event.target.checked);
+    },
+    []
+  );
+
+  const handleShowCompletedClick = useCallback(() => {
+    setIncludeCompleted(true);
+  }, []);
+
   const handleRefreshClick = useCallback(() => {
     refresh().catch(() => undefined);
   }, [refresh]);
@@ -380,7 +348,7 @@ export function TaskBoard({
     return [...set].sort();
   }, [allItems]);
 
-  const filteredItems = useMemo(
+  const scopeFilteredItems = useMemo(
     () =>
       allItems.filter((item) => {
         if (repoFilter !== "all" && item.repo !== repoFilter) {
@@ -394,37 +362,46 @@ export function TaskBoard({
     [allItems, repoFilter, typeFilter]
   );
 
+  const visibleItems = useMemo(
+    () =>
+      includeCompleted
+        ? scopeFilteredItems
+        : scopeFilteredItems.filter((item) => !isCompletedRun(item.latest)),
+    [includeCompleted, scopeFilteredItems]
+  );
+
+  const hiddenCompletedCount = scopeFilteredItems.length - visibleItems.length;
+
   const stats = useMemo(() => {
     let active = 0;
     let awaiting = 0;
     let completed = 0;
     let totalRuns = 0;
-    for (const item of filteredItems) {
+    for (const item of scopeFilteredItems) {
       totalRuns += item.runs.length;
-      const { status } = item.latest;
-      if (status === "running") {
+      if (isCompletedRun(item.latest)) {
+        completed += 1;
+      } else if (item.latest.status === "running") {
         active += 1;
       } else if (
-        status === "awaiting_review" ||
-        status === "needs_clarification"
+        item.latest.status === "awaiting_review" ||
+        item.latest.status === "needs_clarification"
       ) {
         awaiting += 1;
-      } else if (status === "completed") {
-        completed += 1;
       }
     }
     return {
       active,
       awaiting,
       completed,
-      issues: filteredItems.length,
+      issues: scopeFilteredItems.length,
       totalRuns,
     };
-  }, [filteredItems]);
+  }, [scopeFilteredItems]);
 
   const groups = useMemo(() => {
     if (groupBy === "none") {
-      return [{ items: filteredItems, key: "all", label: "All work items" }];
+      return [{ items: visibleItems, key: "all", label: "All work items" }];
     }
     const buckets = new Map<
       string,
@@ -434,7 +411,7 @@ export function TaskBoard({
         readonly order: number;
       }
     >();
-    for (const item of filteredItems) {
+    for (const item of visibleItems) {
       const { key, label, order } = groupMetaFor(item, groupBy);
       const existing = buckets.get(key);
       if (existing) {
@@ -446,7 +423,7 @@ export function TaskBoard({
     return [...buckets.entries()]
       .sort((a, b) => a[1].order - b[1].order || a[0].localeCompare(b[0]))
       .map(([key, value]) => ({ items: value.items, key, label: value.label }));
-  }, [filteredItems, groupBy]);
+  }, [visibleItems, groupBy]);
 
   return (
     <div className="vbg-custom-page">
@@ -541,6 +518,18 @@ export function TaskBoard({
                 </option>
               ))}
             </select>
+
+            <label className="vbg-custom-checkbox">
+              <input
+                checked={includeCompleted}
+                onChange={handleIncludeCompletedChange}
+                type="checkbox"
+              />
+              <span>
+                Include completed
+                {stats.completed > 0 ? ` (${stats.completed})` : ""}
+              </span>
+            </label>
           </div>
 
           <button
@@ -553,15 +542,37 @@ export function TaskBoard({
           </button>
         </div>
 
-        {filteredItems.length === 0 ? (
+        {visibleItems.length === 0 ? (
           <div className="vbg-custom-empty vbg-reading vbg-flow">
-            <h2 className="vbg-heading-20">No tasks yet</h2>
-            <p>
-              Apply the <code className="vbg-mono">factory</code> label to an
-              issue in an allowlisted repository to start a run. Each issue
-              appears here with its latest run, pipeline progress, GitHub links,
-              preview deployment, and Agent Runs trace.
-            </p>
+            {hiddenCompletedCount > 0 ? (
+              <>
+                <h2 className="vbg-heading-20">No open tasks</h2>
+                <p>
+                  {hiddenCompletedCount} completed{" "}
+                  {hiddenCompletedCount === 1 ? "item is" : "items are"} hidden
+                  by the current filter.
+                </p>
+                <p>
+                  <button
+                    className="vbg-custom-action-btn"
+                    onClick={handleShowCompletedClick}
+                    type="button"
+                  >
+                    Show {hiddenCompletedCount} completed
+                  </button>
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 className="vbg-heading-20">No tasks yet</h2>
+                <p>
+                  Apply the <code className="vbg-mono">factory</code> label to
+                  an issue in an allowlisted repository to start a run. Each
+                  issue appears here with its latest run, pipeline progress,
+                  GitHub links, preview deployment, and Agent Runs trace.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           groups.map((group) => (

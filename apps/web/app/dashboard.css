@@ -332,6 +332,35 @@
   border-radius: var(--vbg-radius-small);
 }
 
+.vbg-custom-checkbox {
+  display: inline-flex;
+  gap: var(--vbg-space-2);
+  align-items: center;
+  height: 34px;
+  padding: 0 var(--vbg-space-3);
+  font-size: var(--vbg-type-metadata);
+  color: var(--vbg-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  background: var(--vbg-surface-primary);
+  border: 1px solid var(--vbg-border-default);
+  border-radius: var(--vbg-radius-small);
+}
+
+.vbg-custom-checkbox:hover {
+  color: var(--vbg-text-primary);
+  border-color: var(--vbg-border-strong);
+}
+
+.vbg-custom-checkbox input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--vbg-text-primary);
+  cursor: pointer;
+}
+
 .vbg-custom-action-btn {
   height: 34px;
   padding: 0 var(--vbg-space-3);
@@ -573,6 +602,10 @@
 
 .vbg-custom-dot-error {
   background: var(--vbg-color-error);
+}
+
+.vbg-custom-dot-muted {
+  background: var(--vbg-text-tertiary);
 }
 
 .vbg-custom-history-btn {

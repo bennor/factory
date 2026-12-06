@@ -12,6 +12,7 @@ import {
 } from "../../../agent/lib/factory/run-record.js";
 import type { RunStatusView } from "../../../agent/lib/factory/run-status.js";
 import { MODELS } from "../../../agent/lib/models.js";
+import { displayRunStatus } from "../lib/work-items.js";
 import { PipelineBar } from "./pipeline-bar.js";
 
 function formatTimestamp(iso: string): string {
@@ -720,6 +721,17 @@ export function RunDetailView({
     return () => clearInterval(timer);
   }, [record.status, refresh]);
 
+  const effectivePr = status.pullRequest ?? record.pr;
+  const effectiveRecord: RunRecord =
+    effectivePr && effectivePr !== record.pr
+      ? {
+          ...record,
+          pr: effectivePr,
+          status: effectivePr.state === "open" ? record.status : "completed",
+        }
+      : record;
+  const displayStatus = displayRunStatus(effectiveRecord);
+
   const taskType =
     record.mode === "ci_fix" ? "ci_fix" : (record.triage?.type ?? "untriaged");
 
@@ -753,7 +765,14 @@ export function RunDetailView({
               #{record.issueNumber} {record.issueTitle}
             </h1>
             <p className="vbg-custom-page-subtitle">
-              {record.repo} · {taskType} · stage {record.stage}
+              <span className="vbg-custom-status">
+                <span
+                  aria-hidden="true"
+                  className={`vbg-custom-dot ${displayStatus.dot}`}
+                />
+                {displayStatus.label}
+              </span>{" "}
+              · {record.repo} · {taskType} · stage {effectiveRecord.stage}
               {record.triage
                 ? ` · ${record.triage.priority} priority · ${record.triage.complexity} complexity`
                 : ""}

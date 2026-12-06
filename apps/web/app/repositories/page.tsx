@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { SiteShell } from "../../components/site-shell.js";
 import { dashboardUserInfo, getDashboardIdentity } from "../../lib/auth.js";
 import { loadDashboardRuns } from "../../lib/runs-data.js";
-import { groupRunsByIssue } from "../../lib/work-items.js";
+import { groupRunsByIssue, isCompletedRun } from "../../lib/work-items.js";
 
 function formatShortTime(iso: string | null): string {
   if (!iso) {
@@ -51,8 +51,9 @@ export default async function RepositoriesPage() {
     const active = repoItems.filter((item) => item.active).length;
     const awaiting = repoItems.filter(
       (item) =>
-        item.latest.status === "awaiting_review" ||
-        item.latest.status === "needs_clarification"
+        !isCompletedRun(item.latest) &&
+        (item.latest.status === "awaiting_review" ||
+          item.latest.status === "needs_clarification")
     ).length;
     const latestAt = repoRuns[0]?.updatedAt ?? null;
     return {

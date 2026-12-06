@@ -15,6 +15,7 @@ import {
   type RunChecks,
   type RunPreview,
   type RunPullRequest,
+  type RunRecord,
 } from "./run-record.js";
 import { patchRun, readRun } from "./run-store.js";
 
@@ -54,6 +55,99 @@ function pullRequestState(
     return "open";
   }
   return merged ? "merged" : "closed";
+}
+
+const PR_SYNC_TTL_MS = 15_000;
+const MAX_CONCURRENT_PR_SYNC = 20;
+const prSyncCheckedAt = new Map<string, number>();
+
+function prClosedEventDetail(prNumber: number, state: "merged" | "closed") {
+  return state === "merged"
+    ? `Pull request #${prNumber} merged`
+    : `Pull request #${prNumber} closed`;
+}
+
+/**
+ * Reconcile open PRs on listed runs against GitHub so merged or closed PRs
+ * transition out of `awaiting_review` into `completed` without requiring each
+ * detail page to be visited first. Throttled per run to avoid API bursts.
+ */
+export async function syncOpenPullRequestStates(
+  runs: readonly RunRecord[],
+  options?: { readonly force?: boolean }
+): Promise<readonly RunRecord[]> {
+  const now = Date.now();
+  const candidates = runs
+    .filter((run) => {
+      if (run.pr?.state !== "open") {
+        return false;
+      }
+      if (run.status !== "awaiting_review" && run.status !== "completed") {
+        return false;
+      }
+      if (options?.force) {
+        return true;
+      }
+      const last = prSyncCheckedAt.get(run.id) ?? 0;
+      return now - last >= PR_SYNC_TTL_MS;
+    })
+    .slice(0, MAX_CONCURRENT_PR_SYNC);
+
+  if (candidates.length === 0) {
+    return runs;
+  }
+
+  for (const run of candidates) {
+    prSyncCheckedAt.set(run.id, now);
+  }
+
+  const updates = new Map<string, RunRecord>();
+  await Promise.allSettled(
+    candidates.map(async (run) => {
+      if (!run.pr) {
+        return;
+      }
+      const client = createGitHubClient(run.repo);
+      const livePr = await client.getPullRequest(run.pr.number);
+      const state = pullRequestState(livePr.state, livePr.merged);
+      if (state === "open") {
+        return;
+      }
+      const closedPr: RunPullRequest = {
+        draft: livePr.draft,
+        number: livePr.number,
+        state,
+        title: livePr.title,
+        url: livePr.htmlUrl,
+      };
+      const patched = await patchRun(run.id, {
+        appendEvent: {
+          at: new Date().toISOString(),
+          detail: prClosedEventDetail(livePr.number, state),
+          stage: "done",
+        },
+        completedAt: run.completedAt ?? new Date().toISOString(),
+        pr: closedPr,
+        stage: "done",
+        status: "completed",
+      }).catch(() => null);
+      updates.set(
+        run.id,
+        patched ?? {
+          ...run,
+          completedAt: run.completedAt ?? new Date().toISOString(),
+          pr: closedPr,
+          stage: "done",
+          status: "completed",
+        }
+      );
+    })
+  );
+
+  if (updates.size === 0) {
+    return runs;
+  }
+  return runs.map((run) => updates.get(run.id) ?? run);
 }
 
 function buildStatusView(params: {
@@ -147,6 +241,41 @@ async function fetchLiveStatus(
   return { checks, errors, previews, pullRequest };
 }
 
+async function persistLiveStatusUpdate(
+  record: RunRecord,
+  live: Awaited<ReturnType<typeof fetchLiveStatus>>
+): Promise<void> {
+  if (live.pullRequest.state !== "open") {
+    const closedState =
+      live.pullRequest.state === "merged" ? "merged" : "closed";
+    await patchRun(record.id, {
+      appendEvent:
+        record.pr?.state === "open"
+          ? {
+              at: new Date().toISOString(),
+              detail: prClosedEventDetail(live.pullRequest.number, closedState),
+              stage: "done",
+            }
+          : undefined,
+      checks: live.checks,
+      completedAt: record.completedAt ?? new Date().toISOString(),
+      pr: live.pullRequest,
+      previews: live.previews,
+      stage: "done",
+      status: "completed",
+    }).catch(() => undefined);
+    return;
+  }
+  if (
+    live.previews.length > 0 &&
+    (record.previews === null || record.previews.length === 0)
+  ) {
+    await patchRun(record.id, {
+      previews: live.previews,
+    }).catch(() => undefined);
+  }
+}
+
 /** Fetch live or settled PR, Preview Deployment, and Check status for one run. */
 export async function resolveRunStatus(
   runId: string
@@ -190,21 +319,7 @@ export async function resolveRunStatus(
       record.previews ?? [],
       record.checks
     );
-    if (live.pullRequest.state !== "open") {
-      await patchRun(record.id, {
-        checks: live.checks,
-        pr: live.pullRequest,
-        previews: live.previews,
-        status: "completed",
-      }).catch(() => undefined);
-    } else if (
-      live.previews.length > 0 &&
-      (record.previews === null || record.previews.length === 0)
-    ) {
-      await patchRun(record.id, {
-        previews: live.previews,
-      }).catch(() => undefined);
-    }
+    await persistLiveStatusUpdate(record, live);
     return buildStatusView({
       checks: live.checks,
       lookupErrors: live.errors,
