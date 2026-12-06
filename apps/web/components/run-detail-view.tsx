@@ -71,7 +71,8 @@ function LinkStrip({
           rel="noopener noreferrer"
           target="_blank"
         >
-          {record.repo}#{record.issueNumber} ↗
+          {record.repo}#{record.issueNumber}
+          {"\u00A0↗"}
         </a>
       </div>
       <div className="vbg-custom-link-item">
@@ -84,7 +85,7 @@ function LinkStrip({
             target="_blank"
           >
             PR #{pullRequest.number} (
-            {pullRequest.draft ? "draft" : pullRequest.state}) ↗
+            {pullRequest.draft ? "draft" : pullRequest.state}){"\u00A0↗"}
           </a>
         ) : (
           <span className="vbg-meta">Not opened</span>
@@ -102,7 +103,7 @@ function LinkStrip({
                 rel="noopener noreferrer"
                 target="_blank"
               >
-                {preview.name} ({preview.state}) ↗
+                {preview.name} ({preview.state}){"\u00A0↗"}
               </a>
             ) : (
               <span className="vbg-meta" key={preview.name}>
@@ -124,8 +125,8 @@ function LinkStrip({
             target="_blank"
           >
             {record.status === "running"
-              ? "Open trace (populates on finish) ↗"
-              : "Inspect trace ↗"}
+              ? "Open trace (populates on finish)\u00A0↗"
+              : "Inspect trace\u00A0↗"}
           </a>
         ) : (
           <span className="vbg-meta vbg-mono">{record.sessionId}</span>

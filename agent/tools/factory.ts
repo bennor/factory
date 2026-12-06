@@ -252,6 +252,7 @@ export default defineWorkflowTool({
           detail: `Plan ready (${analyst.acceptance_criteria.length} acceptance criteria)`,
           stage: "analyst",
         },
+        completeStation: "analyst",
         stage: "implementer",
       });
 
@@ -285,6 +286,7 @@ export default defineWorkflowTool({
             detail: `Implementer pass ${pass} finished (${impl.change_summary.length} file changes)`,
             stage: "implementer",
           },
+          completeStation: "implementer",
           implementation: {
             changes: impl.change_summary,
             pass,
@@ -346,6 +348,7 @@ export default defineWorkflowTool({
               stage: "publish",
             },
             completedAt: new Date().toISOString(),
+            completeStation: "reviewer",
             pr: {
               draft: true,
               number: published.prNumber,
@@ -371,6 +374,7 @@ export default defineWorkflowTool({
         if (review.verdict === "reject") {
           await recordRunUpdate(runId, {
             completedAt: new Date().toISOString(),
+            completeStation: "reviewer",
             review: reviewSummary(review),
             screenshots: review.screenshots,
             stage: "done",

@@ -124,6 +124,36 @@ describe("run-record and run-store", () => {
       station: "analyst",
       status: "completed",
     });
+
+    // Monotonicity: an out-of-order running write cannot regress a completed station.
+    const outOfOrder = await patchRun(run.id, {
+      upsertStationRun: {
+        completedAt: null,
+        runUrl: null,
+        sessionId: "wrun_01JANALYST000000001",
+        startedAt: "2026-12-06T01:00:10.000Z",
+        station: "analyst",
+        status: "running",
+      },
+    });
+    expect(outOfOrder?.stationRuns?.[0]?.status).toBe("completed");
+
+    // completeStation deterministically marks running station entries completed.
+    await patchRun(run.id, {
+      upsertStationRun: {
+        completedAt: null,
+        runUrl: null,
+        sessionId: "wrun_01JIMPL000000000001",
+        startedAt: "2026-12-06T01:02:00.000Z",
+        station: "implementer",
+        status: "running",
+      },
+    });
+    const afterImpl = await patchRun(run.id, {
+      completeStation: "implementer",
+    });
+    expect(afterImpl?.stationRuns?.[1]?.status).toBe("completed");
+    expect(afterImpl?.stationRuns?.[1]?.completedAt).toBeTruthy();
   });
 
   test("rejects traversal run ids", () => {

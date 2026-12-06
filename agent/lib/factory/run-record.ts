@@ -176,6 +176,7 @@ export type RunRecordPatch = Partial<
   >
 > & {
   readonly appendEvent?: RunStageEvent;
+  readonly completeStation?: string;
   readonly upsertStationRun?: RunStationEntry;
 };
 
@@ -236,7 +237,7 @@ export function newRunRecord(params: {
   };
 }
 
-/** Upsert a child station run entry keyed by its Eve session id. */
+/** Upsert a child station run entry keyed by its Eve session id (monotonic: completed never reverts to running). */
 export function mergeStationRun(
   existing: readonly RunStationEntry[],
   entry: RunStationEntry
@@ -251,13 +252,31 @@ export function mergeStationRun(
   if (!previous) {
     return [...existing, entry];
   }
+  const completed =
+    previous.status === "completed" || entry.status === "completed";
   const merged: RunStationEntry = {
     ...previous,
     ...entry,
+    completedAt: completed
+      ? (previous.completedAt ?? entry.completedAt)
+      : entry.completedAt,
     runUrl: entry.runUrl ?? previous.runUrl,
     startedAt: previous.startedAt,
+    status: completed ? "completed" : "running",
   };
   return [...existing.slice(0, index), merged, ...existing.slice(index + 1)];
+}
+
+function markStationCompleted(
+  existing: readonly RunStationEntry[],
+  station: string,
+  now: string
+): readonly RunStationEntry[] {
+  return existing.map((entry) =>
+    entry.station === station && entry.status !== "completed"
+      ? { ...entry, completedAt: entry.completedAt ?? now, status: "completed" }
+      : entry
+  );
 }
 
 /** Merge a patch into an existing run record without losing prior events. */
@@ -266,10 +285,15 @@ export function applyRunPatch(
   patch: RunRecordPatch,
   now: string = new Date().toISOString()
 ): RunRecord {
-  const { appendEvent, upsertStationRun, ...rest } = patch;
-  const stationRuns = upsertStationRun
-    ? mergeStationRun(existing.stationRuns ?? [], upsertStationRun)
-    : (rest.stationRuns ?? existing.stationRuns ?? []);
+  const { appendEvent, completeStation, upsertStationRun, ...rest } = patch;
+  let stationRuns: readonly RunStationEntry[] =
+    rest.stationRuns ?? existing.stationRuns ?? [];
+  if (upsertStationRun) {
+    stationRuns = mergeStationRun(stationRuns, upsertStationRun);
+  }
+  if (completeStation) {
+    stationRuns = markStationCompleted(stationRuns, completeStation, now);
+  }
   return {
     ...existing,
     ...rest,
