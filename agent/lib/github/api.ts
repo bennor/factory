@@ -58,9 +58,39 @@ export interface GitHubPullRequest {
   readonly headRef: string;
   readonly headSha: string;
   readonly htmlUrl: string;
+  readonly merged?: boolean;
   readonly number: number;
   readonly state: string;
   readonly title: string;
+}
+
+export interface GitHubDeployment {
+  readonly created_at?: string;
+  readonly environment: string;
+  readonly id: number;
+}
+
+export interface GitHubDeploymentStatus {
+  readonly description?: string | null;
+  readonly environment_url?: string | null;
+  readonly log_url?: string | null;
+  readonly state: string;
+  readonly target_url?: string | null;
+}
+
+export interface GitHubCheckRunDetailed {
+  readonly conclusion?: string | null;
+  readonly html_url?: string | null;
+  readonly name: string;
+  readonly output?: { readonly title?: string | null } | null;
+  readonly status: string;
+}
+
+export interface GitHubCommitStatus {
+  readonly context: string;
+  readonly description?: string | null;
+  readonly state: string;
+  readonly target_url?: string | null;
 }
 
 export interface GitHubDiffFile {
@@ -339,6 +369,7 @@ export function createGitHubClient(
         draft?: boolean;
         head: { ref: string; sha: string };
         html_url: string;
+        merged?: boolean;
         number: number;
         state: string;
         title: string;
@@ -352,6 +383,7 @@ export function createGitHubClient(
         headRef: data.head.ref,
         headSha: data.head.sha,
         htmlUrl: data.html_url,
+        merged: Boolean(data.merged),
         number: data.number,
         state: data.state,
         title: data.title,
@@ -379,6 +411,50 @@ export function createGitHubClient(
         name: run.name,
         status: run.status,
       }));
+    },
+
+    async listCheckRunsDetailed(
+      ref: string
+    ): Promise<readonly GitHubCheckRunDetailed[]> {
+      const data = await request<{
+        check_runs?: readonly GitHubCheckRunDetailed[];
+      }>(
+        "repo-read",
+        "GET",
+        `${repoPath}/commits/${encodeURIComponent(ref)}/check-runs?per_page=100`
+      );
+      return data.check_runs ?? [];
+    },
+
+    async listCommitStatuses(
+      ref: string
+    ): Promise<readonly GitHubCommitStatus[]> {
+      const data = await request<{
+        statuses?: readonly GitHubCommitStatus[];
+      }>(
+        "repo-read",
+        "GET",
+        `${repoPath}/commits/${encodeURIComponent(ref)}/status`
+      );
+      return data.statuses ?? [];
+    },
+
+    async listDeploymentStatuses(
+      deploymentId: number
+    ): Promise<readonly GitHubDeploymentStatus[]> {
+      return await request<readonly GitHubDeploymentStatus[]>(
+        "repo-read",
+        "GET",
+        `${repoPath}/deployments/${deploymentId}/statuses?per_page=5`
+      );
+    },
+
+    async listDeployments(ref: string): Promise<readonly GitHubDeployment[]> {
+      return await request<readonly GitHubDeployment[]>(
+        "repo-read",
+        "GET",
+        `${repoPath}/deployments?sha=${encodeURIComponent(ref)}&per_page=30`
+      );
     },
 
     async listLabels(): Promise<readonly GitHubLabel[]> {

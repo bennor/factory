@@ -15,6 +15,10 @@ import {
 import { cleanupRun } from "../lib/factory/steps/cleanup.js";
 import { publishDraftPr } from "../lib/factory/steps/publish-pr.js";
 import {
+  recordRunUpdate,
+  startRunRecord,
+} from "../lib/factory/steps/record-run.js";
+import {
   postClarificationQuestions,
   runIssueTriage,
 } from "../lib/factory/steps/run-triage.js";
@@ -37,6 +41,22 @@ import {
 } from "../lib/stations/schemas.js";
 
 const MAX_IMPLEMENTER_PASSES = 3;
+
+const reviewSummary = (review: ReviewerOutput) => ({
+  blockingFindings: review.blocking_findings,
+  criteriaResults: review.criteria_results,
+  reviewedSha: review.reviewed_sha,
+  summary: review.summary,
+  verdict: review.verdict,
+});
+
+const nextFindings = (review: ReviewerOutput, headSha: string) =>
+  review.reviewed_sha === headSha
+    ? review.blocking_findings
+    : [
+        `Reviewer inspected SHA '${review.reviewed_sha}' instead of '${headSha}'.`,
+        ...review.blocking_findings,
+      ];
 
 export default defineWorkflowTool({
   description:
@@ -79,8 +99,38 @@ export default defineWorkflowTool({
         target.targetId
       );
       const { triage } = triageStage;
+      const runId = await startRunRecord({
+        baseBranch: target.baseBranch,
+        branch: target.branch,
+        issueNumber: target.targetId,
+        issueTitle: triageStage.issueTitle,
+        mode: "issue",
+        repo: target.repo.fullName,
+        sessionId: target.rootSessionId,
+      });
+
+      await recordRunUpdate(runId, {
+        appendEvent: {
+          at: new Date().toISOString(),
+          detail: `Triaged as ${triage.type} (${triage.lane}, ${triage.priority})`,
+          stage: "triage",
+        },
+        stage: "triage",
+        triage: {
+          appliedLabels: triage.labels,
+          complexity: triage.complexity,
+          lane: triage.lane,
+          priority: triage.priority,
+          type: triage.type,
+        },
+      });
 
       if (triage.lane === "duplicate") {
+        await recordRunUpdate(runId, {
+          completedAt: new Date().toISOString(),
+          stage: "done",
+          status: "completed",
+        });
         return {
           duplicates: triage.duplicates,
           outcome: "duplicate",
@@ -108,6 +158,11 @@ export default defineWorkflowTool({
           target.targetId,
           cls.questions
         );
+        await recordRunUpdate(runId, {
+          completedAt: new Date().toISOString(),
+          stage: "done",
+          status: "needs_clarification",
+        });
         return {
           outcome: "needs_clarification",
           questions: cls.questions,
@@ -116,6 +171,11 @@ export default defineWorkflowTool({
         };
       }
       if (triage.lane === "answer") {
+        await recordRunUpdate(runId, {
+          completedAt: new Date().toISOString(),
+          stage: "done",
+          status: "completed",
+        });
         return {
           outcome: "answer",
           repo: target.repo.fullName,
@@ -131,6 +191,7 @@ export default defineWorkflowTool({
         target.targetId,
         triageStage.issueTitle
       );
+      await recordRunUpdate(runId, { branch, stage: "analyst" });
 
       let research: ResearcherOutput | null = null;
       if (triage.needs_research) {
@@ -192,6 +253,17 @@ export default defineWorkflowTool({
           target.baseBranch,
           branch
         );
+        await recordRunUpdate(runId, {
+          diffGate: {
+            filesChanged: diffGate.filesChanged,
+            headSha: diffGate.headSha,
+            linesChanged: diffGate.linesChanged,
+            passed: diffGate.ok,
+            violations: diffGate.violations,
+          },
+          passes: pass,
+          stage: diffGate.ok ? "reviewer" : "diff_gate",
+        });
         if (!diffGate.ok) {
           priorFindings = diffGate.violations;
           continue;
@@ -230,6 +302,25 @@ export default defineWorkflowTool({
             reviewer: review,
             rootSessionId: target.rootSessionId,
           });
+          await recordRunUpdate(runId, {
+            appendEvent: {
+              at: new Date().toISOString(),
+              detail: `Opened signed draft PR #${published.prNumber}`,
+              stage: "publish",
+            },
+            completedAt: new Date().toISOString(),
+            pr: {
+              draft: true,
+              number: published.prNumber,
+              state: "open",
+              title: triageStage.issueTitle,
+              url: published.prUrl,
+            },
+            review: reviewSummary(review),
+            screenshots: review.screenshots,
+            stage: "done",
+            status: "awaiting_review",
+          });
           return {
             outcome: "draft_pr_created",
             prNumber: published.prNumber,
@@ -241,6 +332,13 @@ export default defineWorkflowTool({
           };
         }
         if (review.verdict === "reject") {
+          await recordRunUpdate(runId, {
+            completedAt: new Date().toISOString(),
+            review: reviewSummary(review),
+            screenshots: review.screenshots,
+            stage: "done",
+            status: "rejected",
+          });
           return {
             findings: review.blocking_findings,
             outcome: "rejected",
@@ -248,15 +346,15 @@ export default defineWorkflowTool({
             targetId: target.targetId,
           };
         }
-        priorFindings =
-          review.reviewed_sha === diffGate.headSha
-            ? review.blocking_findings
-            : [
-                `Reviewer inspected SHA '${review.reviewed_sha}' instead of '${diffGate.headSha}'.`,
-                ...review.blocking_findings,
-              ];
+        priorFindings = nextFindings(review, diffGate.headSha);
       }
 
+      await recordRunUpdate(runId, {
+        completedAt: new Date().toISOString(),
+        error: priorFindings.join("; "),
+        stage: "done",
+        status: "exhausted",
+      });
       return {
         findings: priorFindings,
         outcome: "exhausted",
