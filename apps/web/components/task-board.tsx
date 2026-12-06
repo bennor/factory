@@ -354,6 +354,28 @@ export function TaskBoard({
         </div>
       </div>
 
+      {allowedRepos.length > 0 ? (
+        <section
+          aria-label="Allowlisted repositories"
+          className="vbg-custom-repos"
+        >
+          <span className="vbg-label">Allowlisted repositories</span>
+          <div className="vbg-custom-links">
+            {allowedRepos.map((repo) => (
+              <a
+                className="vbg-custom-link vbg-mono"
+                href={`https://github.com/${repo}`}
+                key={repo}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                {repo} ↗
+              </a>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <section aria-label="Task filters" className="vbg-custom-controls">
         <div className="vbg-custom-filter-group">
           <div className="vbg-custom-control">
@@ -415,7 +437,7 @@ export function TaskBoard({
 
       {filteredRuns.length === 0 ? (
         <div className="vbg-custom-empty vbg-reading vbg-flow">
-          <h2 className="vbg-heading-20">No factory tasks recorded yet</h2>
+          <h2 className="vbg-heading-20">No tasks yet</h2>
           <p>
             Apply the <code className="vbg-mono">factory</code> label to an
             issue in an allowlisted repository to start a run. Each run appears

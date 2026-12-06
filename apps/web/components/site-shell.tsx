@@ -35,7 +35,7 @@ export function SiteShell({
       <main id="main">{children}</main>
       <footer className="vbg-footer">
         <span aria-label="Vercel" className="vbg-logo" role="img" />
-        <span>Software factory</span>
+        <span>Protected by Vercel Passport</span>
       </footer>
     </div>
   );

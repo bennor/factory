@@ -15,8 +15,7 @@ export default async function HomePage() {
           <div className="vbg-reading vbg-flow">
             <h1 className="vbg-title">Sign in with Vercel Passport</h1>
             <p className="vbg-lede">
-              Access to the software factory dashboard requires an authenticated
-              Vercel Passport session.
+              Access requires an authenticated Vercel Passport session.
             </p>
           </div>
         </section>
@@ -33,10 +32,10 @@ export default async function HomePage() {
     >
       <section className="vbg-opening">
         <div className="vbg-reading vbg-flow">
-          <h1 className="vbg-title">Software factory</h1>
+          <h1 className="vbg-title">Delivery runs</h1>
           <p className="vbg-lede">
-            Automated delivery runs from GitHub issue to signed draft pull
-            request, preview deployment, and Agent Runs trace.
+            GitHub issues processed into signed draft pull requests, preview
+            deployments, and Agent Runs traces.
           </p>
         </div>
       </section>

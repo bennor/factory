@@ -26,7 +26,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sign in required | Software factory</title>
+  <title>Sign in required</title>
   <link rel="stylesheet" href="/vercel-brand.css" />
 </head>
 <body class="vbg-report">
@@ -40,7 +40,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     <main id="main" class="vbg-section">
       <div class="vbg-reading vbg-flow">
         <h1 class="vbg-title">Sign in with Vercel Passport</h1>
-        <p class="vbg-lede">Access to the software factory dashboard requires an authenticated Vercel Passport session.</p>
+        <p class="vbg-lede">Access requires an authenticated Vercel Passport session.</p>
         <p class="vbg-meta">Sign in through Vercel Deployment Protection or Passport and reload this page.</p>
       </div>
     </main>

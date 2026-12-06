@@ -18,8 +18,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   description:
-    "Operational view of automated software factory runs, GitHub pull requests, Vercel preview deployments, and Agent Runs traces.",
-  title: "Software factory",
+    "Automated runs from GitHub issue to signed draft pull request, preview deployment, and Agent Runs trace.",
+  title: "Delivery runs",
 };
 
 export default function RootLayout({

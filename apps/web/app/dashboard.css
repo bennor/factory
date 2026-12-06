@@ -1,5 +1,14 @@
 /* Page-owned layout and status styles built strictly on published --vbg-* tokens. */
 
+.vbg-custom-repos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vbg-space-3) var(--vbg-space-5);
+  align-items: baseline;
+  padding: var(--vbg-space-3) 0;
+  border-top: 1px solid var(--vbg-border-subtle);
+}
+
 .vbg-custom-controls {
   display: flex;
   flex-wrap: wrap;
