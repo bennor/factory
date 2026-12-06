@@ -18,7 +18,7 @@ describe("MODELS", () => {
     expect(vendorOf(MODELS.reviewer)).not.toBe(vendorOf(MODELS.implementer));
   });
 
-  test("assigns a model to the orchestrator, every station, and the decision step", () => {
+  test("assigns a model to the orchestrator, every station, the decision step, and the summary step", () => {
     expect(Object.keys(MODELS).sort()).toEqual([
       "analyst",
       "classifier",
@@ -27,6 +27,7 @@ describe("MODELS", () => {
       "orchestrator",
       "researcher",
       "reviewer",
+      "summary",
     ]);
   });
 

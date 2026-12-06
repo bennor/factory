@@ -79,12 +79,31 @@ describe("work-items grouping and pipeline progress", () => {
       stage: "implementer" as const,
       status: "running" as const,
     };
+    expect(pipelineProgress(building).map((s) => s.label)).toEqual([
+      "Triage",
+      "Plan",
+      "Build",
+      "Review",
+      "Approve",
+    ]);
     expect(pipelineProgress(building).map((s) => s.state)).toEqual([
       "done",
       "done",
       "active",
       "pending",
       "pending",
+    ]);
+    const awaiting = {
+      ...building,
+      stage: "done" as const,
+      status: "awaiting_review" as const,
+    };
+    expect(pipelineProgress(awaiting).map((s) => s.state)).toEqual([
+      "done",
+      "done",
+      "done",
+      "done",
+      "active",
     ]);
   });
 

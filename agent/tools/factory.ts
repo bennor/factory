@@ -56,8 +56,8 @@ const diffGatePatch = (
   appendEvent: {
     at: new Date().toISOString(),
     detail: diffGate.ok
-      ? `Diff gate passed (${diffGate.filesChanged} files, ${diffGate.headSha.slice(0, 7)})`
-      : `Diff gate failed (${diffGate.violations.length} violations)`,
+      ? `Diff gate passed (${diffGate.filesChanged} files, ${diffGate.linesChanged} lines, ${diffGate.headSha.slice(0, 7)})`
+      : `Diff gate failed on pass ${pass}: ${diffGate.violations.join("; ")}`,
     stage: "diff_gate" as const,
   },
   diffGate: {
@@ -69,6 +69,16 @@ const diffGatePatch = (
   },
   passes: pass,
   stage: (diffGate.ok ? "reviewer" : "diff_gate") as "reviewer" | "diff_gate",
+});
+
+const passReviewEntry = (
+  review: ReviewerOutput,
+  headSha: string,
+  pass: number
+) => ({
+  ...reviewSummary(review),
+  headSha,
+  pass,
 });
 
 const nextFindings = (review: ReviewerOutput, headSha: string) =>
@@ -314,20 +324,22 @@ export default defineWorkflowTool({
           "implementer",
           await implRes.result()
         ) as ImplementerOutput;
+        const implSummary = {
+          changes: impl.change_summary,
+          model: MODELS.implementer,
+          pass,
+          pushed: impl.pushed,
+          verification: impl.verification,
+        };
         await recordRunUpdate(runId, {
           appendEvent: {
             at: new Date().toISOString(),
             detail: `Implementer pass ${pass} finished (${impl.change_summary.length} file changes)`,
             stage: "implementer",
           },
+          appendPassImplementation: implSummary,
           completeStation: "implementer",
-          implementation: {
-            changes: impl.change_summary,
-            model: MODELS.implementer,
-            pass,
-            pushed: impl.pushed,
-            verification: impl.verification,
-          },
+          implementation: implSummary,
           passes: pass,
           stage: "diff_gate",
         });
@@ -382,6 +394,7 @@ export default defineWorkflowTool({
               detail: `Opened signed draft PR #${published.prNumber}`,
               stage: "publish",
             },
+            appendPassReview: passReviewEntry(review, diffGate.headSha, pass),
             completedAt: new Date().toISOString(),
             completeStation: "reviewer",
             pr: {
@@ -408,6 +421,12 @@ export default defineWorkflowTool({
         }
         if (review.verdict === "reject") {
           await recordRunUpdate(runId, {
+            appendEvent: {
+              at: new Date().toISOString(),
+              detail: `Reviewer rejected pass ${pass}: ${review.summary}`,
+              stage: "reviewer",
+            },
+            appendPassReview: passReviewEntry(review, diffGate.headSha, pass),
             completedAt: new Date().toISOString(),
             completeStation: "reviewer",
             review: reviewSummary(review),
@@ -423,6 +442,19 @@ export default defineWorkflowTool({
           };
         }
         priorFindings = nextFindings(review, diffGate.headSha);
+        await recordRunUpdate(runId, {
+          appendEvent: {
+            at: new Date().toISOString(),
+            detail: `Reviewer requested changes on pass ${pass} (${priorFindings.length} findings): ${review.summary}`,
+            stage: "reviewer",
+          },
+          appendPassReview: passReviewEntry(review, diffGate.headSha, pass),
+          completeStation: "reviewer",
+          review: reviewSummary(review),
+          screenshots:
+            review.screenshots.length > 0 ? review.screenshots : undefined,
+          stage: "implementer",
+        });
       }
 
       await recordRunUpdate(runId, {

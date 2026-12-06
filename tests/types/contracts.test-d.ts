@@ -388,7 +388,7 @@ describe("triage and station contracts", () => {
 });
 
 describe("model assignments", () => {
-  test("MODELS assigns exactly the orchestrator, the five stations, and the decision step", () => {
+  test("MODELS assigns exactly the orchestrator, the five stations, the decision step, and the summary step", () => {
     expectTypeOf<keyof typeof MODELS>().toEqualTypeOf<
       | "analyst"
       | "classifier"
@@ -397,6 +397,7 @@ describe("model assignments", () => {
       | "orchestrator"
       | "researcher"
       | "reviewer"
+      | "summary"
     >();
     expectTypeOf<FactoryModel>().toEqualTypeOf<keyof typeof MODELS>();
   });

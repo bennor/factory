@@ -133,7 +133,21 @@ export function SiteShell({
       <footer className="vbg-custom-footer">
         <div className="vbg-custom-footer-inner">
           <span aria-label="Vercel" className="vbg-logo" role="img" />
-          <span className="vbg-meta">Protected by Vercel Passport</span>
+          <span className="vbg-custom-footer-meta vbg-meta">
+            <a
+              className="vbg-custom-footer-link vbg-mono"
+              href={
+                process.env.FACTORY_SOURCE_URL ??
+                "https://github.com/bennor/factory"
+              }
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              bennor/factory{"\u00A0↗"}
+            </a>
+            <span aria-hidden="true">·</span>
+            <span>Protected by Vercel Passport</span>
+          </span>
         </div>
       </footer>
     </div>

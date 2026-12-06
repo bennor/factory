@@ -18,6 +18,7 @@
    - `classifier` and `analyst`: `openai/gpt-6.1-terra-fast`
    - `implementer`: `google/gemini-4-neon`
    - `reviewer`: `openai/gpt-6.1-sol-fast` (preserving cross-vendor independence from `implementer`)
+   - `summary`: `google/gemini-3.8-flash` (best-effort single-paragraph progress summary for the dashboard)
 2. Fold trusted human comments (`OWNER`, `MEMBER`, `COLLABORATOR`, and the issue author) plus the factory's own prior questions (stripped of `<!-- eve:github:... -->` markers) into the issue context via `buildIssueContextBody()` so numbered replies remain tied to the questions they answer while untrusted outside commenters stay excluded.
 3. Remove direct REST clarification commenting from `factory.ts` so the root agent's single reply via Eve's GitHub channel is the sole comment posted on the issue.
 4. Soften `actionable` and `needs_clarification` criteria to favour drafting a reasonable PR on broad/creative requests while retaining `0.5` / `0.6` thresholds, and cap clarification at 2 human reply rounds (`countClarificationReplies >= 2` proceeds to `pipeline`).

@@ -33,8 +33,8 @@ const PIPELINE_STEPS = [
   { key: "triage", label: "Triage" },
   { key: "analyst", label: "Plan" },
   { key: "implementer", label: "Build" },
-  { key: "diff_gate", label: "Gate" },
   { key: "reviewer", label: "Review" },
+  { key: "approve", label: "Approve" },
 ] as const;
 
 const STAGE_INDEX: Readonly<Record<RunStage, number>> = {
@@ -43,9 +43,9 @@ const STAGE_INDEX: Readonly<Record<RunStage, number>> = {
   diff_gate: 3,
   done: 5,
   implementer: 2,
-  publish: 5,
+  publish: 4,
   research: 1,
-  reviewer: 4,
+  reviewer: 3,
   triage: 0,
 };
 
@@ -114,18 +114,25 @@ export function pipelineProgress(run: RunRecord): readonly PipelineStep[] {
   }
 
   const currentIdx = STAGE_INDEX[run.stage] ?? 0;
-  const isComplete =
-    run.status === "completed" || run.status === "awaiting_review";
+  const isComplete = isCompletedRun(run);
+  const isAwaitingHuman = !isComplete && run.status === "awaiting_review";
   const isFailed = FAILED_STATUSES.has(run.status);
 
   return PIPELINE_STEPS.map((step, index) => {
     if (isComplete) {
       return { key: step.key, label: step.label, state: "done" };
     }
+    if (isAwaitingHuman) {
+      return {
+        key: step.key,
+        label: step.label,
+        state: index < 4 ? "done" : "active",
+      };
+    }
     if (index < currentIdx) {
       return { key: step.key, label: step.label, state: "done" };
     }
-    if (index === currentIdx || (isFailed && currentIdx >= 5 && index === 4)) {
+    if (index === currentIdx || (isFailed && currentIdx >= 5 && index === 3)) {
       return {
         key: step.key,
         label: step.label,

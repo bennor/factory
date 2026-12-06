@@ -2,18 +2,17 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import {
-  type RunChecks,
-  type RunPreview,
-  type RunPullRequest,
-  type RunRecord,
-  type RunStationEntry,
-  sortStationRuns,
+import type {
+  RunChecks,
+  RunPreview,
+  RunPullRequest,
+  RunRecord,
 } from "../../../agent/lib/factory/run-record.js";
 import type { RunStatusView } from "../../../agent/lib/factory/run-status.js";
 import { MODELS } from "../../../agent/lib/models.js";
 import { displayRunStatus } from "../lib/work-items.js";
 import { PipelineBar } from "./pipeline-bar.js";
+import { SubagentRunsTable } from "./subagent-runs-table.js";
 
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);
@@ -31,21 +30,6 @@ function formatTimestamp(iso: string): string {
   });
 }
 
-function formatDuration(startedAt: string, completedAt: string | null): string {
-  const start = Date.parse(startedAt);
-  const end = completedAt ? Date.parse(completedAt) : Date.now();
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
-    return "";
-  }
-  const seconds = Math.round((end - start) / 1000);
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-  const mins = Math.floor(seconds / 60);
-  const rem = seconds % 60;
-  return `${mins}m ${rem}s`;
-}
-
 function attemptSuffix(isLatest: boolean, status: RunRecord["status"]): string {
   if (!isLatest) {
     return "";
@@ -53,14 +37,46 @@ function attemptSuffix(isLatest: boolean, status: RunRecord["status"]): string {
   return status === "running" ? " (Active · Latest)" : " (Latest)";
 }
 
-function modelForStation(station: string, explicit?: string): string {
-  if (explicit) {
-    return explicit;
+/** Deterministic single-paragraph fallback for runs without a Flash 3.8 summary yet. */
+function buildFallbackSummary(record: RunRecord): string {
+  const parts: string[] = [];
+  if (record.triage) {
+    parts.push(
+      `Triaged as a ${record.triage.type} (${record.triage.priority} priority, ${record.triage.complexity} complexity).`
+    );
   }
-  if (station in MODELS) {
-    return MODELS[station as keyof typeof MODELS];
+  if (record.classifier) {
+    parts.push(
+      `Classifier requested clarification with ${record.classifier.questions.length} ${record.classifier.questions.length === 1 ? "question" : "questions"}.`
+    );
   }
-  return "";
+  if (record.analysis) {
+    parts.push(record.analysis.approach);
+  }
+  if (record.implementation) {
+    parts.push(
+      `Implementer pass ${record.implementation.pass} updated ${record.implementation.changes.length} ${record.implementation.changes.length === 1 ? "file" : "files"}.`
+    );
+  }
+  if (record.diffGate) {
+    parts.push(
+      record.diffGate.passed
+        ? `Diff gate passed on ${record.diffGate.headSha.slice(0, 7)} (${record.diffGate.filesChanged} files, ${record.diffGate.linesChanged} lines).`
+        : `Diff gate failed: ${record.diffGate.violations.join("; ")}.`
+    );
+  }
+  if (record.review) {
+    parts.push(
+      `Reviewer verdict: ${record.review.verdict} — ${record.review.summary}`
+    );
+  }
+  if (record.pr) {
+    parts.push(`Pull request #${record.pr.number} is ${record.pr.state}.`);
+  }
+  if (parts.length === 0) {
+    return `Run is currently in stage ${record.stage}. Expand any subagent below once it finishes to inspect its detailed output.`;
+  }
+  return parts.join(" ");
 }
 
 function LinkStrip({
@@ -89,6 +105,7 @@ function LinkStrip({
           {"\u00A0↗"}
         </a>
       </div>
+
       <div className="vbg-custom-link-item">
         <span className="vbg-label">Pull request</span>
         {pullRequest ? (
@@ -98,37 +115,41 @@ function LinkStrip({
             rel="noopener noreferrer"
             target="_blank"
           >
-            PR #{pullRequest.number} (
-            {pullRequest.draft ? "draft" : pullRequest.state}){"\u00A0↗"}
+            PR #{pullRequest.number} ({pullRequest.state}
+            {pullRequest.draft ? ", draft" : ""}){"\u00A0↗"}
           </a>
         ) : (
-          <span className="vbg-meta">Not opened</span>
+          <span className="vbg-meta">Not opened yet</span>
         )}
       </div>
+
       <div className="vbg-custom-link-item">
         <span className="vbg-label">Preview deployment</span>
         {previews.length > 0 ? (
-          previews.map((preview) =>
-            preview.url ? (
-              <a
-                className="vbg-custom-link"
-                href={preview.url}
-                key={preview.name}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                {preview.name} ({preview.state}){"\u00A0↗"}
-              </a>
-            ) : (
-              <span className="vbg-meta" key={preview.name}>
-                {preview.name} ({preview.state})
-              </span>
-            )
-          )
+          <div className="vbg-custom-links">
+            {previews.map((preview) =>
+              preview.url ? (
+                <a
+                  className="vbg-custom-link"
+                  href={preview.url}
+                  key={`${preview.name}-${preview.url}`}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  {preview.name} ({preview.state}){"\u00A0↗"}
+                </a>
+              ) : (
+                <span className="vbg-meta" key={preview.name}>
+                  {preview.name} ({preview.state})
+                </span>
+              )
+            )}
+          </div>
         ) : (
-          <span className="vbg-meta">No preview reported yet</span>
+          <span className="vbg-meta">None reported</span>
         )}
       </div>
+
       <div className="vbg-custom-link-item">
         <span className="vbg-label">Root Agent Run</span>
         {runUrl ? (
@@ -139,364 +160,135 @@ function LinkStrip({
             target="_blank"
           >
             {record.status === "running"
-              ? "Open root trace (populates on finish)\u00A0↗"
-              : "Inspect root trace\u00A0↗"}
+              ? "Open root session\u00A0↗"
+              : "Inspect root run\u00A0↗"}
           </a>
         ) : (
-          <span className="vbg-meta vbg-mono">{record.sessionId}</span>
+          <span className="vbg-meta">Unavailable</span>
         )}
-        <span className="vbg-custom-subline vbg-mono">{rootModel}</span>
+        <span className="vbg-meta vbg-mono">{rootModel}</span>
       </div>
     </div>
   );
 }
 
-function SubagentRunsSection({
-  stationRuns,
-}: {
-  readonly stationRuns: readonly RunStationEntry[];
-}) {
-  if (stationRuns.length === 0) {
+function diffGateValue(record: RunRecord): string {
+  if (!record.diffGate) {
+    return "Pending";
+  }
+  return record.diffGate.passed ? "Pass" : "Failed";
+}
+
+function SummaryMetricsGrid({ record }: { readonly record: RunRecord }) {
+  const latestReview = record.review;
+  if (!(record.triage || record.diffGate || latestReview)) {
     return null;
   }
-  const ordered = sortStationRuns(stationRuns);
+  const criteria = latestReview?.criteriaResults ?? [];
+  const passedCount = criteria.filter((c) => c.pass).length;
   return (
-    <section className="vbg-custom-panel">
-      <div className="vbg-custom-panel-head">
-        <h2 className="vbg-custom-panel-title">Subagent runs</h2>
-        <span className="vbg-custom-group-count vbg-mono">
-          {ordered.length} {ordered.length === 1 ? "subagent" : "subagents"}
-        </span>
+    <div className="vbg-custom-kpi-grid">
+      <div className="vbg-custom-kpi-cell">
+        <p className="vbg-custom-kpi-label">Triage</p>
+        <p className="vbg-custom-kpi-value">
+          {record.triage?.type ?? record.mode}
+        </p>
+        <p className="vbg-custom-kpi-detail">
+          {record.triage
+            ? `${record.triage.priority} · ${record.triage.complexity}`
+            : "Pending triage"}
+        </p>
       </div>
-      <div className="vbg-table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Subagent</th>
-              <th scope="col">Model</th>
-              <th scope="col">Status</th>
-              <th className="vbg-numeric" scope="col">
-                Duration
-              </th>
-              <th scope="col">Subagent run</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ordered.map((entry) => {
-              const model = modelForStation(entry.station, entry.model);
-              return (
-                <tr key={entry.sessionId}>
-                  <td className="vbg-mono">{entry.station}</td>
-                  <td className="vbg-mono">{model}</td>
-                  <td>
-                    <span className="vbg-custom-status">
-                      <span
-                        aria-hidden="true"
-                        className={`vbg-custom-dot ${entry.status === "completed" ? "vbg-custom-dot-success" : "vbg-custom-dot-active"}`}
-                      />
-                      {entry.status === "completed" ? "Completed" : "Running"}
-                    </span>
-                  </td>
-                  <td className="vbg-mono vbg-numeric">
-                    {formatDuration(entry.startedAt, entry.completedAt)}
-                  </td>
-                  <td>
-                    {entry.runUrl ? (
-                      <a
-                        className="vbg-custom-link"
-                        href={entry.runUrl}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        {entry.status === "completed"
-                          ? "Inspect subagent run\u00A0↗"
-                          : "Open subagent run\u00A0↗"}
-                      </a>
-                    ) : (
-                      <span className="vbg-meta vbg-mono">
-                        {entry.sessionId}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="vbg-custom-kpi-cell">
+        <p className="vbg-custom-kpi-label">Diff gate</p>
+        <p className="vbg-custom-kpi-value">{diffGateValue(record)}</p>
+        <p className="vbg-custom-kpi-detail vbg-mono">
+          {record.diffGate
+            ? `${record.diffGate.filesChanged} files · ${record.diffGate.headSha.slice(0, 7)}`
+            : `${record.passes} ${record.passes === 1 ? "pass" : "passes"}`}
+        </p>
       </div>
-    </section>
+      <div className="vbg-custom-kpi-cell">
+        <p className="vbg-custom-kpi-label">Review</p>
+        <p className="vbg-custom-kpi-value">
+          {latestReview?.verdict ?? "Pending"}
+        </p>
+        <p className="vbg-custom-kpi-detail">
+          {record.passes} {record.passes === 1 ? "pass" : "passes"} run
+        </p>
+      </div>
+      <div className="vbg-custom-kpi-cell">
+        <p className="vbg-custom-kpi-label">Criteria passed</p>
+        <p className="vbg-custom-kpi-value">
+          {criteria.length > 0
+            ? `${passedCount}/${criteria.length}`
+            : "Pending"}
+        </p>
+        <p className="vbg-custom-kpi-detail">Independent check</p>
+      </div>
+    </div>
   );
 }
 
-function TriageClassifierSection({ record }: { readonly record: RunRecord }) {
-  const { classifier, triage } = record;
-  if (!(triage || classifier)) {
-    return null;
-  }
-  const triageModel = triage?.model ?? MODELS.decision;
-  const classifierModel = classifier?.model ?? MODELS.classifier;
+function WorkSummarySection({ record }: { readonly record: RunRecord }) {
+  const summaryText = record.summary ?? buildFallbackSummary(record);
+  const summaryModel = record.summary
+    ? (record.summaryModel ?? MODELS.summary)
+    : null;
+  const blockingFindings = record.review?.blockingFindings ?? [];
+  const diffViolations = record.diffGate?.violations ?? [];
 
   return (
     <section className="vbg-custom-panel">
       <div className="vbg-custom-panel-head">
-        <h2 className="vbg-custom-panel-title">Triage and classification</h2>
+        <h2 className="vbg-custom-panel-title">Work so far</h2>
         <span className="vbg-custom-group-count vbg-mono">
-          {triageModel}
-          {classifier ? ` · classifier ${classifierModel}` : ""}
+          {summaryModel
+            ? `Summarised by ${summaryModel}`
+            : `stage ${record.stage}`}
         </span>
       </div>
       <div className="vbg-custom-panel-body">
-        {triage ? (
-          <div className="vbg-custom-kpi-grid">
-            <div className="vbg-custom-kpi-cell">
-              <p className="vbg-custom-kpi-label">Type</p>
-              <p className="vbg-custom-kpi-value">{triage.type}</p>
-              <p className="vbg-custom-kpi-detail">Lane: {triage.lane}</p>
-            </div>
-            <div className="vbg-custom-kpi-cell">
-              <p className="vbg-custom-kpi-label">Priority</p>
-              <p className="vbg-custom-kpi-value">{triage.priority}</p>
-              <p className="vbg-custom-kpi-detail">From issue impact</p>
-            </div>
-            <div className="vbg-custom-kpi-cell">
-              <p className="vbg-custom-kpi-label">Complexity</p>
-              <p className="vbg-custom-kpi-value">{triage.complexity}</p>
-              <p className="vbg-custom-kpi-detail">Estimated scope</p>
-            </div>
-            <div className="vbg-custom-kpi-cell">
-              <p className="vbg-custom-kpi-label">Labels</p>
-              <p className="vbg-custom-kpi-value">
-                {triage.appliedLabels.length}
-              </p>
-              <p className="vbg-custom-kpi-detail vbg-mono">
-                {triage.appliedLabels.length > 0
-                  ? triage.appliedLabels.join(", ")
-                  : "None applied"}
-              </p>
-            </div>
-          </div>
-        ) : null}
+        <p className="vbg-custom-summary-text">{summaryText}</p>
 
-        {classifier ? (
+        {blockingFindings.length > 0 ? (
           <div className="vbg-flow">
-            <p className="vbg-reading">{classifier.summary}</p>
-            {classifier.questions.length > 0 ? (
-              <details className="vbg-custom-disclosure" open>
-                <summary className="vbg-custom-disclosure-summary">
-                  Clarifying questions ({classifier.questions.length})
-                </summary>
-                <div className="vbg-custom-disclosure-body">
-                  <ol className="vbg-custom-ordered">
-                    {classifier.questions.map((question) => (
-                      <li key={question}>{question}</li>
-                    ))}
-                  </ol>
-                </div>
-              </details>
-            ) : null}
+            <h3 className="vbg-heading-16">Latest blocking findings</h3>
+            <ul className="vbg-custom-ordered">
+              {blockingFindings.map((finding) => (
+                <li key={finding}>{finding}</li>
+              ))}
+            </ul>
           </div>
         ) : null}
-      </div>
-    </section>
-  );
-}
 
-function ResearchSection({ record }: { readonly record: RunRecord }) {
-  const { research } = record;
-  if (!research) {
-    return null;
-  }
-  const model = research.model ?? MODELS.researcher;
-  return (
-    <section className="vbg-custom-panel">
-      <div className="vbg-custom-panel-head">
-        <h2 className="vbg-custom-panel-title">Research</h2>
-        <span className="vbg-custom-group-count vbg-mono">
-          {model} · {research.findings.length}{" "}
-          {research.findings.length === 1 ? "finding" : "findings"}
-        </span>
-      </div>
-      <div className="vbg-custom-panel-body">
-        <p className="vbg-reading">{research.summary}</p>
-        {research.findings.length > 0 ? (
-          <details className="vbg-custom-disclosure">
-            <summary className="vbg-custom-disclosure-summary">
-              Show research findings ({research.findings.length})
-            </summary>
-            <div className="vbg-custom-disclosure-body">
-              <div className="vbg-table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Claim</th>
-                      <th scope="col">Confidence</th>
-                      <th scope="col">Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {research.findings.map((finding) => (
-                      <tr key={finding.claim}>
-                        <td>{finding.claim}</td>
-                        <td className="vbg-mono">{finding.confidence}</td>
-                        <td>{finding.notes}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </details>
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
-function AnalysisSection({ record }: { readonly record: RunRecord }) {
-  const { analysis } = record;
-  if (!analysis) {
-    return null;
-  }
-  const model = analysis.model ?? MODELS.analyst;
-  const summaryStats = [
-    model,
-    `${analysis.plan.length} ${analysis.plan.length === 1 ? "step" : "steps"}`,
-    `${analysis.acceptanceCriteria.length} ${analysis.acceptanceCriteria.length === 1 ? "criterion" : "criteria"}`,
-    analysis.affectedSurface.length > 0
-      ? `${analysis.affectedSurface.length} ${analysis.affectedSurface.length === 1 ? "file" : "files"}`
-      : null,
-  ].filter(Boolean);
-
-  return (
-    <section className="vbg-custom-panel">
-      <div className="vbg-custom-panel-head">
-        <h2 className="vbg-custom-panel-title">Analysis and plan</h2>
-        <span className="vbg-custom-group-count vbg-mono">
-          {summaryStats.join(" · ")}
-        </span>
-      </div>
-      <div className="vbg-custom-panel-body">
-        <p className="vbg-reading">{analysis.approach}</p>
-        <details className="vbg-custom-disclosure">
-          <summary className="vbg-custom-disclosure-summary">
-            Show full plan and acceptance criteria
-          </summary>
-          <div className="vbg-custom-disclosure-body">
-            {analysis.plan.length > 0 ? (
-              <div className="vbg-flow">
-                <h3 className="vbg-heading-16">Implementation plan</h3>
-                <ol className="vbg-custom-ordered">
-                  {analysis.plan.map((step) => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ol>
-              </div>
-            ) : null}
-            {analysis.affectedSurface.length > 0 ? (
-              <div className="vbg-flow">
-                <h3 className="vbg-heading-16">Affected files</h3>
-                <p className="vbg-meta vbg-mono">
-                  {analysis.affectedSurface.join(", ")}
-                </p>
-              </div>
-            ) : null}
-            {analysis.acceptanceCriteria.length > 0 ? (
-              <div className="vbg-table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Acceptance criterion</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {analysis.acceptanceCriteria.map((criterion) => (
-                      <tr key={criterion}>
-                        <td>{criterion}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
+        {diffViolations.length > 0 ? (
+          <div className="vbg-flow">
+            <h3 className="vbg-heading-16">Diff gate violations</h3>
+            <ul className="vbg-custom-ordered">
+              {diffViolations.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
           </div>
-        </details>
-      </div>
-    </section>
-  );
-}
+        ) : null}
 
-function ImplementationSection({ record }: { readonly record: RunRecord }) {
-  const impl = record.implementation;
-  if (!impl) {
-    return null;
-  }
-  const model = impl.model ?? MODELS.implementer;
-  return (
-    <section className="vbg-custom-panel">
-      <div className="vbg-custom-panel-head">
-        <h2 className="vbg-custom-panel-title">
-          Implementation (pass {impl.pass})
-        </h2>
-        <span className="vbg-custom-group-count vbg-mono">
-          {model} · {impl.changes.length}{" "}
-          {impl.changes.length === 1 ? "file" : "files"}
-        </span>
+        <SummaryMetricsGrid record={record} />
       </div>
-      {impl.changes.length > 0 ? (
-        <div className="vbg-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">File</th>
-                <th scope="col">Change</th>
-              </tr>
-            </thead>
-            <tbody>
-              {impl.changes.map((item) => (
-                <tr key={`${item.path}-${item.change}`}>
-                  <td className="vbg-mono">{item.path}</td>
-                  <td>{item.change}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-      {impl.verification.length > 0 ? (
-        <div className="vbg-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Verification command</th>
-                <th scope="col">Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {impl.verification.map((item) => (
-                <tr key={`${item.command}-${item.result}`}>
-                  <td className="vbg-mono">{item.command}</td>
-                  <td>{item.result}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
     </section>
   );
 }
 
 function ChecksSection({ checks }: { readonly checks: RunChecks | null }) {
-  if (!checks || checks.total === 0) {
+  if (!checks || checks.items.length === 0) {
     return null;
   }
   return (
     <section className="vbg-custom-panel">
       <div className="vbg-custom-panel-head">
-        <h2 className="vbg-custom-panel-title">GitHub checks</h2>
+        <h2 className="vbg-custom-panel-title">Checks ({checks.state})</h2>
         <span className="vbg-custom-group-count vbg-mono">
-          {checks.passed} passed · {checks.failed} failed · {checks.pending}{" "}
-          pending
+          {checks.passed}/{checks.total} passed
         </span>
       </div>
       <div className="vbg-table-wrap">
@@ -505,158 +297,33 @@ function ChecksSection({ checks }: { readonly checks: RunChecks | null }) {
             <tr>
               <th scope="col">Check</th>
               <th scope="col">Outcome</th>
-              <th scope="col">Detail</th>
+              <th scope="col">Details</th>
             </tr>
           </thead>
           <tbody>
-            {checks.items.map((check) => (
-              <tr key={check.name}>
+            {checks.items.map((item) => (
+              <tr key={`${item.name}-${item.url ?? ""}`}>
                 <td>
-                  {check.url ? (
+                  {item.url ? (
                     <a
                       className="vbg-custom-link"
-                      href={check.url}
+                      href={item.url}
                       rel="noopener noreferrer"
                       target="_blank"
                     >
-                      {check.name}
+                      {item.name}
                       {"\u00A0↗"}
                     </a>
                   ) : (
-                    check.name
+                    item.name
                   )}
                 </td>
-                <td>{check.outcome}</td>
-                <td>{check.note ?? ""}</td>
+                <td>{item.outcome}</td>
+                <td>{item.note ?? ""}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-    </section>
-  );
-}
-
-function DiffReviewSection({ record }: { readonly record: RunRecord }) {
-  if (!record.diffGate) {
-    return null;
-  }
-  const criteria = record.review?.criteriaResults ?? [];
-  const passedCount = criteria.filter((item) => item.pass).length;
-  const findings = record.review?.blockingFindings ?? [];
-  const { violations } = record.diffGate;
-  const hasDetail = criteria.length > 0 || violations.length > 0;
-  const reviewModel = record.review?.model ?? MODELS.reviewer;
-
-  return (
-    <section className="vbg-custom-panel">
-      <div className="vbg-custom-panel-head">
-        <h2 className="vbg-custom-panel-title">Diff gate and review</h2>
-        <span className="vbg-custom-group-count vbg-mono">
-          {reviewModel}
-          {criteria.length > 0
-            ? ` · ${passedCount} of ${criteria.length} criteria passed`
-            : ""}
-        </span>
-      </div>
-      <div className="vbg-custom-panel-body">
-        <div className="vbg-custom-kpi-grid">
-          <div className="vbg-custom-kpi-cell">
-            <p className="vbg-custom-kpi-label">Reviewed commit</p>
-            <p className="vbg-custom-kpi-value vbg-mono">
-              {record.diffGate.headSha.slice(0, 7)}
-            </p>
-            <p className="vbg-custom-kpi-detail">
-              {record.diffGate.passed
-                ? "Diff gate passed"
-                : "Violations detected"}
-            </p>
-          </div>
-          <div className="vbg-custom-kpi-cell">
-            <p className="vbg-custom-kpi-label">Files changed</p>
-            <p className="vbg-custom-kpi-value">
-              {record.diffGate.filesChanged}
-            </p>
-            <p className="vbg-custom-kpi-detail">
-              {record.diffGate.linesChanged} total lines changed
-            </p>
-          </div>
-          <div className="vbg-custom-kpi-cell">
-            <p className="vbg-custom-kpi-label">Reviewer verdict</p>
-            <p className="vbg-custom-kpi-value">
-              {record.review?.verdict ?? "Pending"}
-            </p>
-            <p className="vbg-custom-kpi-detail">
-              {record.passes} {record.passes === 1 ? "pass" : "passes"} run
-            </p>
-          </div>
-          <div className="vbg-custom-kpi-cell">
-            <p className="vbg-custom-kpi-label">Criteria passed</p>
-            <p className="vbg-custom-kpi-value">
-              {criteria.length > 0
-                ? `${passedCount}/${criteria.length}`
-                : "Pending"}
-            </p>
-            <p className="vbg-custom-kpi-detail">Independent check</p>
-          </div>
-        </div>
-        {record.review?.summary ? (
-          <p className="vbg-reading">{record.review.summary}</p>
-        ) : null}
-        {findings.length > 0 ? (
-          <div className="vbg-flow">
-            <h3 className="vbg-heading-16">Blocking findings</h3>
-            <ul className="vbg-custom-ordered">
-              {findings.map((finding) => (
-                <li key={finding}>{finding}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {hasDetail ? (
-          <details className="vbg-custom-disclosure">
-            <summary className="vbg-custom-disclosure-summary">
-              Show review criteria evidence
-              {criteria.length > 0
-                ? ` (${passedCount}/${criteria.length} passed)`
-                : ""}
-            </summary>
-            <div className="vbg-custom-disclosure-body">
-              {violations.length > 0 ? (
-                <div className="vbg-flow">
-                  <h3 className="vbg-heading-16">Diff gate violations</h3>
-                  <ul className="vbg-custom-ordered">
-                    {violations.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {criteria.length > 0 ? (
-                <div className="vbg-table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">Acceptance criterion</th>
-                        <th scope="col">Result</th>
-                        <th scope="col">Evidence</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {criteria.map((item) => (
-                        <tr key={item.criterion}>
-                          <td>{item.criterion}</td>
-                          <td>{item.pass ? "Pass" : "Fail"}</td>
-                          <td>{item.evidence}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : null}
-            </div>
-          </details>
-        ) : null}
       </div>
     </section>
   );
@@ -785,7 +452,7 @@ export function RunDetailView({
             </div>
           </div>
 
-          <PipelineBar run={record} />
+          <PipelineBar run={effectiveRecord} />
         </div>
 
         {siblings.length > 1 ? (
@@ -820,19 +487,18 @@ export function RunDetailView({
 
         <LinkStrip
           previews={status.previews}
-          pullRequest={status.pullRequest ?? record.pr}
-          record={record}
+          pullRequest={effectivePr}
+          record={effectiveRecord}
           runUrl={status.runUrl ?? record.runUrl}
         />
       </section>
 
-      <SubagentRunsSection stationRuns={record.stationRuns ?? []} />
-      <TriageClassifierSection record={record} />
-      <ResearchSection record={record} />
-      <AnalysisSection record={record} />
-      <ImplementationSection record={record} />
+      <WorkSummarySection record={effectiveRecord} />
+      <SubagentRunsTable
+        record={effectiveRecord}
+        stationRuns={effectiveRecord.stationRuns ?? []}
+      />
       <ChecksSection checks={status.checks} />
-      <DiffReviewSection record={record} />
 
       {record.screenshots.length > 0 ? (
         <section className="vbg-custom-panel">

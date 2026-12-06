@@ -158,6 +158,17 @@ export interface RunImplementationInfo {
   }[];
 }
 
+export interface RunPassReview {
+  readonly blockingFindings: readonly string[];
+  readonly criteriaResults: RunReviewInfo["criteriaResults"];
+  readonly headSha: string;
+  readonly model?: string;
+  readonly pass: number;
+  readonly reviewedSha: string;
+  readonly summary: string;
+  readonly verdict: "approve" | "request_changes" | "reject";
+}
+
 export interface RunRecord {
   readonly analysis?: RunAnalysisInfo | null;
   readonly baseBranch: string;
@@ -176,6 +187,8 @@ export interface RunRecord {
   readonly mode: "issue" | "ci_fix";
   readonly orchestratorModel?: string;
   readonly passes: number;
+  readonly passImplementations?: readonly RunImplementationInfo[];
+  readonly passReviews?: readonly RunPassReview[];
   readonly pr: RunPullRequest | null;
   readonly previews: readonly RunPreview[] | null;
   readonly repo: string;
@@ -188,6 +201,8 @@ export interface RunRecord {
   readonly startedAt: string;
   readonly stationRuns?: readonly RunStationEntry[];
   readonly status: RunStatus;
+  readonly summary?: string | null;
+  readonly summaryModel?: string;
   readonly triage: RunTriageInfo | null;
   readonly updatedAt: string;
   readonly version: number;
@@ -200,6 +215,8 @@ export type RunRecordPatch = Partial<
   >
 > & {
   readonly appendEvent?: RunStageEvent;
+  readonly appendPassImplementation?: RunImplementationInfo;
+  readonly appendPassReview?: RunPassReview;
   readonly completeStation?: string;
   readonly upsertStationRun?: RunStationEntry;
 };
@@ -328,8 +345,20 @@ function markStationCompleted(
   station: string,
   now: string
 ): readonly RunStationEntry[] {
-  return existing.map((entry) =>
-    entry.station === station && entry.status !== "completed"
+  const ordered = sortStationRuns(existing);
+  let targetIndex = -1;
+  for (let i = ordered.length - 1; i >= 0; i -= 1) {
+    const entry = ordered[i];
+    if (entry && entry.station === station && entry.status !== "completed") {
+      targetIndex = i;
+      break;
+    }
+  }
+  if (targetIndex === -1) {
+    return ordered;
+  }
+  return ordered.map((entry, index) =>
+    index === targetIndex
       ? { ...entry, completedAt: entry.completedAt ?? now, status: "completed" }
       : entry
   );
@@ -341,7 +370,14 @@ export function applyRunPatch(
   patch: RunRecordPatch,
   now: string = new Date().toISOString()
 ): RunRecord {
-  const { appendEvent, completeStation, upsertStationRun, ...rest } = patch;
+  const {
+    appendEvent,
+    appendPassImplementation,
+    appendPassReview,
+    completeStation,
+    upsertStationRun,
+    ...rest
+  } = patch;
   let stationRuns: readonly RunStationEntry[] =
     rest.stationRuns ?? existing.stationRuns ?? [];
   if (upsertStationRun) {
@@ -350,10 +386,28 @@ export function applyRunPatch(
   if (completeStation) {
     stationRuns = markStationCompleted(stationRuns, completeStation, now);
   }
+  const existingPassImpls = existing.passImplementations ?? [];
+  const passImplementations = appendPassImplementation
+    ? [
+        ...existingPassImpls.filter(
+          (i) => i.pass !== appendPassImplementation.pass
+        ),
+        appendPassImplementation,
+      ].sort((a, b) => a.pass - b.pass)
+    : (rest.passImplementations ?? existingPassImpls);
+  const existingPassReviews = existing.passReviews ?? [];
+  const passReviews = appendPassReview
+    ? [
+        ...existingPassReviews.filter((r) => r.pass !== appendPassReview.pass),
+        appendPassReview,
+      ].sort((a, b) => a.pass - b.pass)
+    : (rest.passReviews ?? existingPassReviews);
   return {
     ...existing,
     ...rest,
     events: appendEvent ? [...existing.events, appendEvent] : existing.events,
+    passImplementations,
+    passReviews,
     stationRuns,
     updatedAt: now,
   };

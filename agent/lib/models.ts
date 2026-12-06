@@ -10,7 +10,8 @@ export const MODELS = {
   orchestrator: "anthropic/claude-opus-5.5-fast",
   researcher: "anthropic/claude-opus-5.5",
   reviewer: "openai/gpt-6.1-sol-fast",
+  summary: "google/gemini-3.8-flash",
 } as const;
 
 export type FactoryModel = keyof typeof MODELS;
-export type FactoryAgent = Exclude<FactoryModel, "decision">;
+export type FactoryAgent = Exclude<FactoryModel, "decision" | "summary">;
