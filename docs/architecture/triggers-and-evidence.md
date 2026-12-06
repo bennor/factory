@@ -13,5 +13,11 @@ Every approved draft pull request includes:
 
 - Problem statement and verbatim analyst acceptance criteria with reviewer pass/fail judgements.
 - Diff-gate verification summary (pinned `headSha`, files/lines changed, protected-path and secret-scan pass).
-- Independent visual proof captured by `reviewer` via `@agent-browser/eve` headless Chromium against `localhost` inside the deny-all sandbox, uploaded to Vercel Blob from the app runtime and embedded directly in the PR description.
+- Independent visual proof captured by `reviewer` via `@agent-browser/eve` headless Chromium against `localhost` inside the deny-all sandbox, uploaded from the app runtime to `EVIDENCE_READ_WRITE_TOKEN` (dedicated public Blob store, falling back to private Blob + `/api/evidence` proxy) and embedded inline in the PR description.
 - A structured JSON compliance evidence manifest (`factory-evidence-v1`) recording repository, issue number, branch, reviewed SHA, model vendors, diff-gate checks, screenshot URLs, and workflow session ID so downstream enterprise SDLC or SIEM pipelines can ingest assurance evidence centrally.
+
+## Live run observability
+
+- Each workflow execution writes structured progress (`triage`, `classifier`, `research`, `analysis`, `implementation`, `diffGate`, `review`, `pr`, `screenshots`, `events`, and per-step model IDs) to `factory-runs/<runId>.json` in private Vercel Blob.
+- Each subagent (`analyst`, `classifier`, `implementer`, `researcher`, `reviewer`) writes its own session ID, model, status, and Vercel Agent Runs deep link to `factory-stations/<runId>/<sessionId>.json` via `session.started` and `turn.settled` hooks so completed subagent runs are inspectable immediately while the root workflow is still running.
+- The Passport-protected dashboard resolves live GitHub PR checks and Vercel Preview Deployment URLs via GitHub Deployments (`deployments:read`), structured `vercel[bot]` PR comments, and `Vercel` commit statuses.

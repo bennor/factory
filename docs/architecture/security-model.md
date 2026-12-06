@@ -27,3 +27,9 @@ Every inbound issue body, comment, and repository diff is treated as untrusted t
 
 - Before review, `verifyDiff` checks GitHub's compare API for non-empty commits, file/line caps (40 files / 2,500 lines), forbidden protected paths (`.github/workflows/**`, `.github/actions/**`, `.gitmodules`, `AGENTS.md`, `CLAUDE.md`, symlink mode changes), and secret-pattern regexes.
 - `assertProductionSafety()` refuses startup when `VERCEL_ENV === "production"` and unsafe overrides (`FACTORY_SANDBOX_EGRESS=open`, `FACTORY_ALLOW_INSTALL_SCRIPTS=1`, `FACTORY_ALLOW_WORKFLOW_CHANGES=1`) are set.
+
+## Dashboard authentication and Blob isolation
+
+- All dashboard pages (`/`, `/repositories`, `/runs/[id]`) and API endpoints (`/api/runs`, `/api/runs/[id]`, `/api/evidence`) enforce `@vercel/passport` verification in both `apps/web/proxy.ts` and each Server Component / route handler. On Vercel deployments (`production` and `preview`), `development: false` and `identity.verified === true` are mandatory; unauthenticated calls receive HTTP `401` with `Cache-Control: no-store`.
+- Operational state (run records, isolated subagent station blobs, session reverse index, run locks, branch pins, CI counters, artifacts, and default memory) stays in a private Blob store (`BLOB_READ_WRITE_TOKEN`) read with `useCache: false`.
+- Reviewer UI screenshots upload to a dedicated public Blob store (`EVIDENCE_READ_WRITE_TOKEN`) strictly from the app runtime after PNG magic-byte and path checks so images render inline in GitHub PR descriptions without exposing private operational state.

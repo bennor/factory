@@ -1,0 +1,27 @@
+# Web Dashboard Architecture
+
+The read-only web UI lives under `apps/web/` and deploys alongside the Eve agent in one Vercel Services project (`vercel.ts` using `export default await withEve(...)`).
+
+## Service routing
+
+- `/eve/v1/*` routes directly to the `eve` service (GitHub webhooks, Eve HTTP API, Workflow execution).
+- All other paths route to the `web` service (`apps/web/`, Next.js 16 built with `--webpack` so `experimental.extensionAlias` resolves the shared `.js`-suffixed TypeScript modules under `agent/lib/`).
+- Project Framework Preset on Vercel must be `services` with `skewProtectionMaxAge: 0` so sub-requests never route to stale pre-services deployments.
+
+## Authentication (Vercel Passport)
+
+- `apps/web/proxy.ts` enforces `@vercel/passport` verification on every non-agent, non-static request and returns HTTP `401` with `Cache-Control: no-store` when unauthenticated.
+- Every Server Component (`/`, `/repositories`, `/runs/[id]`) and API route (`/api/runs`, `/api/runs/[id]`, `/api/evidence`) independently re-verifies `getDashboardIdentity()` as defense in depth.
+
+## Pages and data flow
+
+- **`/` (Runs):** Polls `GET /api/runs` every 10 seconds, collapses repeated runs sharing `(repo, issueNumber)` into a single work item anchored on the active or latest run (`apps/web/lib/work-items.ts`), shows a 5-step geometric `PipelineBar`, and provides expandable attempt history plus grouping (`Status`, `Repository`, `Type`, `All`) and filtering.
+- **`/repositories`:** Lists all repositories configured in `FACTORY_REPOS` with live issue, active, awaiting-review, and total run counts plus direct GitHub links.
+- **`/runs/[id]`:** Polls `GET /api/runs/[id]` every 5 seconds while `status === "running"`, displays the issue attempt switcher, Root Agent Run link, `Subagent runs` table (with per-station model IDs and direct subagent run links), immediate completed step panels (Triage & classification, Research, Analysis & plan, Implementation, Diff gate & review — with upfront summaries and collapsible audit detail), live GitHub checks, visual verification screenshots, and pipeline timeline.
+- **Preview deployment resolution (`agent/lib/factory/run-status.ts`):** Resolves live PR previews in three tiers: (1) GitHub Deployments (`deployments:read`), (2) structured `vercel[bot]` PR comments (`[vc]:` payload / `[Preview](...)`), and (3) `Vercel` commit statuses, caching discovered preview URLs back onto the run record.
+
+## Design system
+
+- Styled strictly with the published `vercel-brand.css` foundation (bundled in `apps/web/app/layout.tsx`) and Geist Sans / Geist Mono per `https://vercel.com/design.md`.
+- Follows the viewer's OS light/dark preference automatically (`viewport: { colorScheme: "light dark" }` and `vercel-brand.css` `prefers-color-scheme: dark`) with no manual theme toggle.
+- Shares a single geometric sawtooth factory SVG across `apps/web/app/icon.svg` and the `SiteShell` masthead.
