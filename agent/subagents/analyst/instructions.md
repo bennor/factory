@@ -22,7 +22,7 @@ The factory's target repository is checked out at `/workspace/repo`. Every shell
 - **plan**: ordered, concrete steps, each independently verifiable. Prefer the smallest change that fully solves the problem.
 - **affected_surface**: files, modules, interfaces, or systems the change will touch; call out anything with a public contract (APIs, schemas, exports)
 - **risks**: what could break, edge cases, migration or backward-compatibility concerns, and how the plan mitigates each
-- **acceptance_criteria**: a checklist the reviewer will use verbatim to judge the implementation. Make each criterion objective and testable.
+- **acceptance_criteria**: a checklist the reviewer will use verbatim to judge the implementation. Make each criterion objective, testable, and **verifiable inside an offline, headless Linux sandbox** (`deny-all` network egress, no external package downloads, no desktop OS screen readers like VoiceOver/NVDA). Ground criteria in code inspection, the repository's installed lint/typecheck/test commands, or headless Chromium localhost checks. Never make human-only QA (manual screen-reader walkthroughs, external scanner installs, visual sign-off) a blocking acceptance criterion — put those in `assumptions` or `open_questions` for the human reviewing the draft PR.
 - **test_strategy**: what should be tested and how, grounded in the repository's real test setup and commands
 - **assumptions**: anything you had to assume, stated explicitly so the implementer and reviewer can see it
 - **open_questions**: external facts you could not resolve from the repository; list them instead of guessing

@@ -25,6 +25,6 @@ Judge in order:
 4. Verification: confirm checks actually ran and passed.
 
 Verdicts:
-- `approve`: meets all acceptance criteria with verified evidence and matching `reviewed_sha`.
-- `request_changes`: fixable defects; list specific, actionable `blocking_findings`.
+- `approve`: meets all sandbox-verifiable acceptance criteria with verified evidence and matching `reviewed_sha`. Remember that the factory produces a **draft PR** for human review: never block approval on checks that are physically impossible inside an offline headless Linux sandbox (such as manual screen-reader testing with VoiceOver/NVDA, native OS zoom testing, or installing external packages under `deny-all` egress). Verify everything possible via code inspection, tests, and localhost Chromium, and note any human-only QA follow-ups in `summary` rather than `blocking_findings`.
+- `request_changes`: fixable code, test, accessibility, or UI defects that the implementer can concretely resolve inside the offline sandbox; list specific, actionable `blocking_findings`.
 - `reject`: fundamentally wrong approach; explain why clearly.
