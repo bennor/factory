@@ -1,142 +1,149 @@
 import { generateText } from "ai";
 import { MODELS } from "../models.js";
 import type {
-  RunImplementationInfo,
-  RunPassReview,
   RunRecord,
   RunRecordPatch,
+  RunStepSummary,
 } from "./run-record.js";
 
 /**
- * Generates a single-paragraph plain-English summary of a run's progress so
- * far using a fast, low-cost model (`MODELS.summary`, Flash 3.8). Best-effort:
- * callers must tolerate `null` so summarization never slows or fails a run.
+ * Generates a crisp 1-paragraph summary for each completed workflow step using
+ * a fast, low-cost model (`MODELS.summary`, Flash 3.8). Best-effort so
+ * summarization never delays or fails delivery.
  */
-
-const SUMMARY_TRIGGER_KEYS: readonly (keyof RunRecordPatch)[] = [
-  "analysis",
-  "classifier",
-  "diffGate",
-  "error",
-  "implementation",
-  "pr",
-  "research",
-  "review",
-];
 
 const SUMMARY_TIMEOUT_MS = 8000;
 
-export function shouldRefreshSummary(patch: RunRecordPatch): boolean {
-  for (const key of SUMMARY_TRIGGER_KEYS) {
-    if (patch[key] !== undefined) {
-      return true;
-    }
-  }
-  return patch.status !== undefined && patch.status !== "running";
+export interface StepSummaryInput {
+  readonly key: string;
+  readonly payload: string;
+  readonly station: string;
 }
 
-function collectImplementations(
-  record: RunRecord
-): readonly RunImplementationInfo[] {
-  if (record.passImplementations && record.passImplementations.length > 0) {
-    return record.passImplementations;
+/** Extract the newly completed step (if any) from a run patch for summarization. */
+export function extractStepSummaryInput(
+  record: RunRecord,
+  patch: RunRecordPatch
+): StepSummaryInput | null {
+  if (patch.pr) {
+    return {
+      key: "publish",
+      payload: `Opened draft pull request #${patch.pr.number} (${patch.pr.title}) for issue #${record.issueNumber} in ${record.repo}. Review verdict: ${record.review?.verdict ?? "approve"}. Screenshots attached: ${record.screenshots.length}.`,
+      station: "Publish",
+    };
   }
-  return record.implementation ? [record.implementation] : [];
-}
-
-function collectReviews(record: RunRecord): readonly RunPassReview[] {
-  if (record.passReviews && record.passReviews.length > 0) {
-    return record.passReviews;
+  const passReview = patch.appendPassReview;
+  if (passReview) {
+    const passed = passReview.criteriaResults.filter((c) => c.pass).length;
+    const total = passReview.criteriaResults.length;
+    return {
+      key: `reviewer-${passReview.pass}`,
+      payload: [
+        `Station: reviewer (pass ${passReview.pass}) on commit ${passReview.headSha.slice(0, 7)}.`,
+        `Verdict: ${passReview.verdict}. Criteria passed: ${passed}/${total}.`,
+        `Reviewer summary: ${passReview.summary}`,
+        passReview.blockingFindings.length > 0
+          ? `Blocking findings: ${passReview.blockingFindings.join(" | ")}`
+          : "Blocking findings: none.",
+      ].join("\n"),
+      station: `Reviewer · pass ${passReview.pass}`,
+    };
   }
-  if (!record.review) {
-    return [];
+  if (patch.diffGate && !patch.diffGate.passed) {
+    const pass = Math.max(1, patch.passes ?? record.passes);
+    return {
+      key: `diff-gate-${pass}`,
+      payload: `Diff gate failed on pass ${pass} (${patch.diffGate.filesChanged} files, ${patch.diffGate.linesChanged} lines, sha ${patch.diffGate.headSha.slice(0, 7)}). Violations: ${patch.diffGate.violations.join("; ")}`,
+      station: `Diff gate · pass ${pass}`,
+    };
   }
-  return [{ ...record.review, headSha: "", pass: Math.max(1, record.passes) }];
-}
-
-function passSummaryLines(record: RunRecord): readonly string[] {
-  const lines: string[] = [];
-  for (const impl of collectImplementations(record)) {
+  const impl = patch.appendPassImplementation ?? patch.implementation;
+  if (impl) {
+    const files = impl.changes
+      .map((c) => `${c.path}: ${c.change}`)
+      .slice(0, 12)
+      .join(" | ");
     const checks = impl.verification
-      .map((v) => `${v.command}: ${v.result}`)
-      .join(", ");
-    lines.push(
-      `Implementer pass ${impl.pass}: ${impl.changes.length} files changed, pushed=${impl.pushed}${checks ? `, checks=[${checks}]` : ""}`
-    );
+      .map((v) => `${v.command} (${v.result})`)
+      .join("; ");
+    return {
+      key: `implementer-${impl.pass}`,
+      payload: [
+        `Station: implementer (pass ${impl.pass}) on branch ${record.branch}.`,
+        `Pushed: ${impl.pushed}. Files changed (${impl.changes.length}): ${files}`,
+        checks ? `Verification: ${checks}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      station: `Implementer · pass ${impl.pass}`,
+    };
   }
-  if (record.diffGate) {
-    const violations =
-      record.diffGate.violations.length > 0
-        ? `, violations=${record.diffGate.violations.join("; ")}`
-        : "";
-    lines.push(
-      `Diff gate: passed=${record.diffGate.passed}, files=${record.diffGate.filesChanged}, lines=${record.diffGate.linesChanged}${violations}`
-    );
+  if (patch.analysis) {
+    return {
+      key: "analyst",
+      payload: [
+        `Station: analyst for #${record.issueNumber} ${record.issueTitle}.`,
+        `Approach: ${patch.analysis.approach}`,
+        `Plan (${patch.analysis.plan.length} steps): ${patch.analysis.plan.slice(0, 8).join(" | ")}`,
+        `Affected surface: ${patch.analysis.affectedSurface.join(", ")}`,
+        `Acceptance criteria (${patch.analysis.acceptanceCriteria.length}): ${patch.analysis.acceptanceCriteria.slice(0, 6).join(" | ")}`,
+      ].join("\n"),
+      station: "Analyst",
+    };
   }
-  for (const rev of collectReviews(record)) {
-    const blocking =
-      rev.blockingFindings.length > 0
-        ? `, blocking=${rev.blockingFindings.join(" | ")}`
-        : "";
-    lines.push(
-      `Reviewer pass ${rev.pass}: verdict=${rev.verdict}, summary=${rev.summary}${blocking}`
-    );
+  if (patch.research) {
+    const findings = patch.research.findings
+      .slice(0, 6)
+      .map((f) => `${f.claim} (${f.confidence})`)
+      .join(" | ");
+    return {
+      key: "researcher",
+      payload: `Station: researcher. Summary: ${patch.research.summary}. Findings: ${findings}`,
+      station: "Researcher",
+    };
   }
-  return lines;
+  if (patch.classifier) {
+    return {
+      key: "classifier",
+      payload: `Station: classifier. Summary: ${patch.classifier.summary}. Clarifying questions (${patch.classifier.questions.length}): ${patch.classifier.questions.join(" | ")}`,
+      station: "Classifier",
+    };
+  }
+  if (patch.triage) {
+    return {
+      key: "triage",
+      payload: `Station: triage for #${record.issueNumber} ${record.issueTitle}. Classified as type=${patch.triage.type}, lane=${patch.triage.lane}, priority=${patch.triage.priority}, complexity=${patch.triage.complexity}. Applied labels: ${patch.triage.appliedLabels.join(", ") || "none"}.`,
+      station: "Triage",
+    };
+  }
+  return null;
 }
 
-/** Build a compact, deterministic text digest of the run for the summarizer. */
-export function buildRunSummaryDigest(record: RunRecord): string {
-  const lines: string[] = [
-    `Issue: #${record.issueNumber} ${record.issueTitle} (${record.repo})`,
-    `Status: ${record.status}, Stage: ${record.stage}, Passes: ${record.passes}`,
-  ];
-  if (record.triage) {
-    lines.push(
-      `Triage: ${record.triage.type}, lane=${record.triage.lane}, priority=${record.triage.priority}, complexity=${record.triage.complexity}`
-    );
-  }
-  if (record.classifier) {
-    lines.push(
-      `Classifier: ${record.classifier.summary} (questions: ${record.classifier.questions.join(" | ")})`
-    );
-  }
-  if (record.research) {
-    lines.push(
-      `Research: ${record.research.summary} (${record.research.findings.length} findings)`
-    );
-  }
-  if (record.analysis) {
-    lines.push(
-      `Analyst plan: ${record.analysis.approach} (${record.analysis.plan.length} steps, ${record.analysis.acceptanceCriteria.length} criteria)`
-    );
-  }
-  lines.push(...passSummaryLines(record));
-  if (record.pr) {
-    lines.push(`PR: #${record.pr.number} (${record.pr.state})`);
-  }
-  if (record.error) {
-    lines.push(`Error: ${record.error}`);
-  }
-  return lines.join("\n");
-}
-
-/** Synthesize a clean single-paragraph summary via `MODELS.summary` (best-effort). */
-export async function generateRunSummary(
-  record: RunRecord
-): Promise<string | null> {
+/** Generate a single-paragraph step summary via `MODELS.summary` (best-effort). */
+export async function generateStepSummary(
+  input: StepSummaryInput
+): Promise<RunStepSummary | null> {
   try {
     const result = await generateText({
       abortSignal: AbortSignal.timeout(SUMMARY_TIMEOUT_MS),
-      maxOutputTokens: 180,
+      maxOutputTokens: 150,
       model: MODELS.summary,
-      prompt: buildRunSummaryDigest(record),
+      prompt: input.payload,
       system:
-        "You summarize software delivery runs for engineering operators. Write a single concise paragraph (2 to 4 plain sentences) describing what has completed so far, why any review pass requested changes or failed if applicable, and what is happening now or next. Plain text only, no headings, no bullet lists, no markdown formatting, no filler.",
+        "You summarize a single station's output from an automated software factory run. Write one concise paragraph (2 to 3 plain sentences) capturing what this station concluded, changed, verified, or flagged as blocking. Plain text only — no headings, no bullet points, no markdown, no station name prefix.",
       temperature: 0.1,
     });
     const text = result.text.replace(/\s+/g, " ").trim();
-    return text.length > 0 ? text : null;
+    if (!text) {
+      return null;
+    }
+    return {
+      at: new Date().toISOString(),
+      key: input.key,
+      model: MODELS.summary,
+      station: input.station,
+      summary: text,
+    };
   } catch {
     return null;
   }

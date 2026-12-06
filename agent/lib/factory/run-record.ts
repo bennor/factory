@@ -169,6 +169,14 @@ export interface RunPassReview {
   readonly verdict: "approve" | "request_changes" | "reject";
 }
 
+export interface RunStepSummary {
+  readonly at: string;
+  readonly key: string;
+  readonly model?: string;
+  readonly station: string;
+  readonly summary: string;
+}
+
 export interface RunRecord {
   readonly analysis?: RunAnalysisInfo | null;
   readonly baseBranch: string;
@@ -201,6 +209,7 @@ export interface RunRecord {
   readonly startedAt: string;
   readonly stationRuns?: readonly RunStationEntry[];
   readonly status: RunStatus;
+  readonly stepSummaries?: readonly RunStepSummary[];
   readonly summary?: string | null;
   readonly summaryModel?: string;
   readonly triage: RunTriageInfo | null;
@@ -219,6 +228,7 @@ export type RunRecordPatch = Partial<
   readonly appendPassReview?: RunPassReview;
   readonly completeStation?: string;
   readonly upsertStationRun?: RunStationEntry;
+  readonly upsertStepSummary?: RunStepSummary;
 };
 
 const SAFE_RUN_ID = /^[A-Za-z0-9_-]{6,96}$/;
@@ -364,6 +374,17 @@ function markStationCompleted(
   );
 }
 
+function mergeStepSummary(
+  existing: readonly RunStepSummary[],
+  entry: RunStepSummary
+): readonly RunStepSummary[] {
+  const index = existing.findIndex((item) => item.key === entry.key);
+  if (index === -1) {
+    return [...existing, entry];
+  }
+  return [...existing.slice(0, index), entry, ...existing.slice(index + 1)];
+}
+
 /** Merge a patch into an existing run record without losing prior events. */
 export function applyRunPatch(
   existing: RunRecord,
@@ -376,6 +397,7 @@ export function applyRunPatch(
     appendPassReview,
     completeStation,
     upsertStationRun,
+    upsertStepSummary,
     ...rest
   } = patch;
   let stationRuns: readonly RunStationEntry[] =
@@ -402,6 +424,10 @@ export function applyRunPatch(
         appendPassReview,
       ].sort((a, b) => a.pass - b.pass)
     : (rest.passReviews ?? existingPassReviews);
+  const existingStepSummaries = existing.stepSummaries ?? [];
+  const stepSummaries = upsertStepSummary
+    ? mergeStepSummary(existingStepSummaries, upsertStepSummary)
+    : (rest.stepSummaries ?? existingStepSummaries);
   return {
     ...existing,
     ...rest,
@@ -409,6 +435,7 @@ export function applyRunPatch(
     passImplementations,
     passReviews,
     stationRuns,
+    stepSummaries,
     updatedAt: now,
   };
 }

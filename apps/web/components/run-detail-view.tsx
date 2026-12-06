@@ -7,6 +7,7 @@ import type {
   RunPreview,
   RunPullRequest,
   RunRecord,
+  RunStepSummary,
 } from "../../../agent/lib/factory/run-record.js";
 import type { RunStatusView } from "../../../agent/lib/factory/run-status.js";
 import { MODELS } from "../../../agent/lib/models.js";
@@ -37,49 +38,116 @@ function attemptSuffix(isLatest: boolean, status: RunRecord["status"]): string {
   return status === "running" ? " (Active · Latest)" : " (Latest)";
 }
 
-/** Deterministic single-paragraph fallback for runs without a Flash 3.8 summary yet. */
-function buildFallbackSummary(record: RunRecord): string {
-  const parts: string[] = [];
+function fallbackPreLoopSummaries(record: RunRecord): RunStepSummary[] {
+  const items: RunStepSummary[] = [];
   if (record.triage) {
-    parts.push(
-      `Triaged as a ${record.triage.type} (${record.triage.priority} priority, ${record.triage.complexity} complexity).`
-    );
+    const labels =
+      record.triage.appliedLabels.length > 0
+        ? ` Applied labels: ${record.triage.appliedLabels.join(", ")}.`
+        : "";
+    items.push({
+      at: record.startedAt,
+      key: "triage",
+      station: "Triage",
+      summary: `Classified as a ${record.triage.type} (${record.triage.priority} priority, ${record.triage.complexity} complexity, lane: ${record.triage.lane}).${labels}`,
+    });
   }
   if (record.classifier) {
-    parts.push(
-      `Classifier requested clarification with ${record.classifier.questions.length} ${record.classifier.questions.length === 1 ? "question" : "questions"}.`
-    );
+    items.push({
+      at: record.updatedAt,
+      key: "classifier",
+      station: "Classifier",
+      summary: `${record.classifier.summary} Asked ${record.classifier.questions.length} clarifying ${record.classifier.questions.length === 1 ? "question" : "questions"}.`,
+    });
+  }
+  if (record.research) {
+    items.push({
+      at: record.updatedAt,
+      key: "researcher",
+      station: "Researcher",
+      summary: `${record.research.summary} (${record.research.findings.length} ${record.research.findings.length === 1 ? "finding" : "findings"}).`,
+    });
   }
   if (record.analysis) {
-    parts.push(record.analysis.approach);
+    items.push({
+      at: record.updatedAt,
+      key: "analyst",
+      station: "Analyst",
+      summary: `${record.analysis.approach} Produced a ${record.analysis.plan.length}-step plan covering ${record.analysis.affectedSurface.length} ${record.analysis.affectedSurface.length === 1 ? "file" : "files"} and ${record.analysis.acceptanceCriteria.length} acceptance criteria.`,
+    });
   }
-  if (record.implementation) {
-    parts.push(
-      `Implementer pass ${record.implementation.pass} updated ${record.implementation.changes.length} ${record.implementation.changes.length === 1 ? "file" : "files"}.`
-    );
+  return items;
+}
+
+function fallbackImplSummaries(record: RunRecord): RunStepSummary[] {
+  const items: RunStepSummary[] = [];
+  let implList = record.passImplementations ?? [];
+  if (implList.length === 0 && record.implementation) {
+    implList = [record.implementation];
+  }
+  for (const impl of implList) {
+    const pushNote = impl.pushed ? " and pushed a signed commit" : "";
+    items.push({
+      at: record.updatedAt,
+      key: `implementer-${impl.pass}`,
+      station: `Implementer · pass ${impl.pass}`,
+      summary: `Updated ${impl.changes.length} ${impl.changes.length === 1 ? "file" : "files"} on ${record.branch}${pushNote}. Ran ${impl.verification.length} verification ${impl.verification.length === 1 ? "check" : "checks"}.`,
+    });
   }
   if (record.diffGate) {
-    parts.push(
-      record.diffGate.passed
-        ? `Diff gate passed on ${record.diffGate.headSha.slice(0, 7)} (${record.diffGate.filesChanged} files, ${record.diffGate.linesChanged} lines).`
-        : `Diff gate failed: ${record.diffGate.violations.join("; ")}.`
-    );
+    items.push({
+      at: record.updatedAt,
+      key: "diff-gate",
+      station: "Diff gate",
+      summary: record.diffGate.passed
+        ? `Verified commit ${record.diffGate.headSha.slice(0, 7)} (${record.diffGate.filesChanged} files, ${record.diffGate.linesChanged} lines changed) with zero policy or secret violations.`
+        : `Failed on commit ${record.diffGate.headSha.slice(0, 7)}: ${record.diffGate.violations.join("; ")}.`,
+    });
   }
-  if (record.review) {
-    parts.push(
-      `Reviewer verdict: ${record.review.verdict} — ${record.review.summary}`
-    );
+  return items;
+}
+
+function fallbackReviewSummaries(record: RunRecord): RunStepSummary[] {
+  const items: RunStepSummary[] = [];
+  let reviewList = record.passReviews ?? [];
+  if (reviewList.length === 0 && record.review) {
+    reviewList = [
+      {
+        ...record.review,
+        headSha: record.diffGate?.headSha ?? "",
+        pass: Math.max(1, record.passes),
+      },
+    ];
+  }
+  for (const rev of reviewList) {
+    const passed = rev.criteriaResults.filter((c) => c.pass).length;
+    items.push({
+      at: record.updatedAt,
+      key: `reviewer-${rev.pass}`,
+      station: `Reviewer · pass ${rev.pass}`,
+      summary: `Verdict: ${rev.verdict} (${passed}/${rev.criteriaResults.length} criteria passed). ${rev.summary}`,
+    });
   }
   if (record.pr) {
-    parts.push(`Pull request #${record.pr.number} is ${record.pr.state}.`);
+    items.push({
+      at: record.completedAt ?? record.updatedAt,
+      key: "publish",
+      station: "Publish",
+      summary: `Opened pull request #${record.pr.number} (${record.pr.state}${record.pr.draft ? ", draft" : ""}) for human review.`,
+    });
   }
-  if (record.error) {
-    parts.push(`Stopped (${record.status.replace("_", " ")}): ${record.error}`);
-  }
-  if (parts.length === 0) {
-    return `Run is currently in stage ${record.stage}. Expand any subagent below once it finishes to inspect its detailed output.`;
-  }
-  return parts.join(" ");
+  return items;
+}
+
+/** Build ordered per-step fallback summaries for runs created before Flash 3.8 step summaries. */
+function buildFallbackStepSummaries(
+  record: RunRecord
+): readonly RunStepSummary[] {
+  return [
+    ...fallbackPreLoopSummaries(record),
+    ...fallbackImplSummaries(record),
+    ...fallbackReviewSummaries(record),
+  ];
 }
 
 function LinkStrip({
@@ -244,9 +312,13 @@ function attentionHeading(status: RunRecord["status"]): string {
 }
 
 function WorkSummarySection({ record }: { readonly record: RunRecord }) {
-  const summaryText = record.summary ?? buildFallbackSummary(record);
-  const summaryModel = record.summary
-    ? (record.summaryModel ?? MODELS.summary)
+  const hasGenerated =
+    record.stepSummaries !== undefined && record.stepSummaries.length > 0;
+  const stepSummaries = hasGenerated
+    ? (record.stepSummaries ?? [])
+    : buildFallbackStepSummaries(record);
+  const summaryModel = hasGenerated
+    ? (stepSummaries.find((s) => s.model)?.model ?? MODELS.summary)
     : null;
   const blockingFindings = record.review?.blockingFindings ?? [];
   const diffViolations = record.diffGate?.violations ?? [];
@@ -271,7 +343,23 @@ function WorkSummarySection({ record }: { readonly record: RunRecord }) {
           </div>
         ) : null}
 
-        <p className="vbg-custom-summary-text">{summaryText}</p>
+        {stepSummaries.length > 0 ? (
+          <ol className="vbg-custom-step-summary-list">
+            {stepSummaries.map((item) => (
+              <li className="vbg-custom-step-summary-item" key={item.key}>
+                <span className="vbg-custom-station-tag vbg-mono">
+                  {item.station}
+                </span>
+                <p className="vbg-custom-summary-text">{item.summary}</p>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="vbg-custom-summary-text">
+            Run is currently in stage {record.stage}. Step summaries appear here
+            as each station completes.
+          </p>
+        )}
 
         {blockingFindings.length > 0 ? (
           <div className="vbg-flow">
@@ -597,8 +685,8 @@ export function RunDetailView({
 
       <section className="vbg-custom-panel">
         <div className="vbg-custom-panel-body">
-          <details>
-            <summary className="vbg-custom-disclosure-summary">
+          <details className="vbg-custom-raw-details">
+            <summary className="vbg-custom-raw-summary">
               Raw run record JSON
             </summary>
             <div className="vbg-custom-disclosure-body">

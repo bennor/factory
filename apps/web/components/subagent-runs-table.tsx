@@ -412,11 +412,11 @@ function SubagentRow({
               onClick={onToggle}
               type="button"
             >
-              {isExpanded ? "Hide detail" : "Show detail"}
+              {isExpanded ? "▾ Hide details" : "▸ Show details"}
             </button>
           ) : (
             <span className="vbg-meta">
-              {row.isCompleted ? "No output saved" : "In progress"}
+              {row.isCompleted ? "No output captured" : "In progress"}
             </span>
           )}
         </td>

@@ -1,9 +1,11 @@
 import { getWorkflowMetadata } from "eve/workflow";
-import { MODELS } from "../../models.js";
 import { newRunRecord, type RunRecordPatch } from "../run-record.js";
 import { dashboardRunUrl } from "../run-status.js";
 import { patchRun, writeRun, writeSessionRunIndex } from "../run-store.js";
-import { generateRunSummary, shouldRefreshSummary } from "../summarize-run.js";
+import {
+  extractStepSummaryInput,
+  generateStepSummary,
+} from "../summarize-run.js";
 
 /**
  * Best-effort `"use step"` helpers recording workflow lifecycle events into
@@ -56,14 +58,18 @@ export async function recordRunUpdate(
 
   try {
     const updated = await patchRun(runId, patch);
-    if (updated && shouldRefreshSummary(patch)) {
-      const summary = await generateRunSummary(updated);
-      if (summary) {
-        await patchRun(runId, {
-          summary,
-          summaryModel: MODELS.summary,
-        }).catch(() => undefined);
-      }
+    if (!updated) {
+      return;
+    }
+    const stepInput = extractStepSummaryInput(updated, patch);
+    if (!stepInput) {
+      return;
+    }
+    const stepSummary = await generateStepSummary(stepInput);
+    if (stepSummary) {
+      await patchRun(runId, {
+        upsertStepSummary: stepSummary,
+      }).catch(() => undefined);
     }
   } catch (error) {
     console.warn("[factory] Failed to patch run record:", error);
