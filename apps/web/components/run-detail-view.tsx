@@ -382,9 +382,6 @@ function attentionHeading(status: RunRecord["status"]): string {
 
 function WorkSummarySection({ record }: { readonly record: RunRecord }) {
   const stepSummaries = mergeStepSummariesWithFallback(record);
-  const summaryModel =
-    record.stepSummaries?.find((s) => s.model && isCompleteSummary(s.summary))
-      ?.model ?? null;
   const blockingFindings = record.review?.blockingFindings ?? [];
   const diffViolations = record.diffGate?.violations ?? [];
 
@@ -393,8 +390,8 @@ function WorkSummarySection({ record }: { readonly record: RunRecord }) {
       <div className="vbg-custom-panel-head">
         <h2 className="vbg-custom-panel-title">Work so far</h2>
         <span className="vbg-custom-group-count vbg-mono">
-          {summaryModel
-            ? `Summarised by ${summaryModel}`
+          {stepSummaries.length > 0
+            ? `${stepSummaries.length} ${stepSummaries.length === 1 ? "step" : "steps"}`
             : `stage ${record.stage}`}
         </span>
       </div>

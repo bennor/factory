@@ -156,12 +156,11 @@ export function VisualGallery({
               </div>
             </div>
             <div className="vbg-custom-lightbox-scroll">
+              {/* biome-ignore lint/correctness/useImageSize: external dynamic evidence screenshots have variable natural dimensions */}
               <img
                 alt={activeShot.caption}
                 className="vbg-custom-lightbox-img"
-                height={1200}
                 src={screenshotSrc(activeShot.url)}
-                width={1280}
               />
             </div>
           </div>
