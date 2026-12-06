@@ -8,8 +8,8 @@ describe("MODELS", () => {
     expect(MODELS.orchestrator).toBe("anthropic/claude-opus-5.5-fast");
   });
 
-  test("triage decisions run on google/gemini-decision-1", () => {
-    expect(MODELS.decision).toBe("google/gemini-decision-1");
+  test("triage decisions run on openai/gpt-6-luna-decisions", () => {
+    expect(MODELS.decision).toBe("openai/gpt-6-luna-decisions");
   });
 
   test("the implementer and the reviewer are on different vendors, so review stays independent", () => {

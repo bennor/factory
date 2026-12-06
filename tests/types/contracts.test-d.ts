@@ -418,6 +418,6 @@ describe("model assignments", () => {
     >().toEqualTypeOf<"anthropic/claude-opus-5.5-fast">();
     expectTypeOf<
       (typeof MODELS)["decision"]
-    >().toEqualTypeOf<"google/gemini-decision-1">();
+    >().toEqualTypeOf<"openai/gpt-6-luna-decisions">();
   });
 });
