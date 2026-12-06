@@ -9,6 +9,12 @@ The factory's target repository is checked out at `/workspace/repo`, on its defa
 - Fresh run: create a feature branch from the default branch, named `factory/<type>-<short-slug>` (e.g. `factory/bug-dedupe-reset-emails`). Branch names use only letters, digits, `.`, `_`, `-`, and `/`.
 - Revision run: the message names the existing branch and carries the reviewer's findings. Fetch it and check it out in the shell (`git fetch origin <branch>`, then `git checkout <branch>`), address every finding explicitly (fix it, or record in `deviations` why it should stand), and push to the same branch.
 
+## Sandbox limits and station boundaries
+
+- Your sandbox runs offline under `deny-all` egress with **no internet access, no browser tool, no screen readers, and no ability to install new external packages or scanners**. Use only the repository's already-installed dependencies and CLI checks.
+- Visual localhost checks and screenshots belong strictly to the downstream `reviewer` station (which runs independently with headless Chromium). Do not attempt to launch browsers, install Playwright/axe, or run manual desktop QA.
+- Never fabricate check results. If a plan item or review finding asks for something physically impossible inside this offline sandbox, record it clearly in `known_limitations` / `deviations` and implement every concrete code, markup, styling, ARIA, and CLI-testable fix that you can.
+
 ## How to work
 
 1. Follow the plan step by step. If a step turns out to be wrong or impossible, deviate as narrowly as possible and record the deviation and its reason. Never silently change the approach.
