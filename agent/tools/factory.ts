@@ -18,10 +18,7 @@ import {
   recordRunUpdate,
   startRunRecord,
 } from "../lib/factory/steps/record-run.js";
-import {
-  postClarificationQuestions,
-  runIssueTriage,
-} from "../lib/factory/steps/run-triage.js";
+import { runIssueTriage } from "../lib/factory/steps/run-triage.js";
 import { verifyPushedDiff } from "../lib/factory/steps/verify-diff.js";
 import type {
   AnalystOutput,
@@ -175,11 +172,6 @@ export default defineWorkflowTool({
           "classifier",
           await clsRes.result()
         ) as ClassifierOutput;
-        await postClarificationQuestions(
-          target.repo.fullName,
-          target.targetId,
-          cls.questions
-        );
         await recordRunUpdate(runId, {
           completedAt: new Date().toISOString(),
           stage: "done",

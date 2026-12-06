@@ -2,13 +2,15 @@ import { decide } from "eve/ai";
 import { createGitHubClient } from "../../github/api.js";
 import { triageWorkItem } from "../../triage/decisions.js";
 import { isOffered } from "../../triage/run.js";
+import { buildIssueContextBody } from "../discussion.js";
 import type { TriageStageResult } from "../types.js";
 
 const MAX_OFFERED_LABELS = 40;
 
 /**
- * Fetch the GitHub issue, repository labels, and duplicate candidates via
- * REST API, run the closed-option decision model, and apply validated labels.
+ * Fetch the GitHub issue, trusted human follow-up comments, repository labels,
+ * and duplicate candidates via REST API, run the closed-option decision model,
+ * and apply validated labels.
  */
 export async function runIssueTriage(
   repoFullName: string,
@@ -17,10 +19,17 @@ export async function runIssueTriage(
   "use step";
 
   const client = createGitHubClient(repoFullName);
-  const [issue, repoLabels] = await Promise.all([
+  const [issue, comments, repoLabels] = await Promise.all([
     client.getIssue(issueNumber),
+    client.listIssueComments(issueNumber).catch(() => []),
     client.listLabels(),
   ]);
+
+  const contextBody = buildIssueContextBody(
+    issue.body,
+    issue.authorLogin,
+    comments
+  );
 
   const candidates = await client
     .searchIssues(issue.title, 8)
@@ -33,7 +42,7 @@ export async function runIssueTriage(
   const labelsNotConsidered = Math.max(0, repoLabels.length - offered.length);
 
   const decision = await triageWorkItem(
-    { body: issue.body, title: issue.title },
+    { body: contextBody, title: issue.title },
     offered,
     candidates,
     { decide }
@@ -46,7 +55,7 @@ export async function runIssueTriage(
   }
 
   return {
-    issueBody: issue.body,
+    issueBody: contextBody,
     issueTitle: issue.title,
     triage: {
       ...decision,
@@ -61,23 +70,4 @@ export async function runIssueTriage(
       labels_not_considered: labelsNotConsidered,
     },
   };
-}
-
-/** Post clarifying questions on the stamped issue when triage routes to clarify. */
-export async function postClarificationQuestions(
-  repoFullName: string,
-  issueNumber: number,
-  questions: readonly string[]
-): Promise<void> {
-  "use step";
-
-  const client = createGitHubClient(repoFullName);
-  const body = [
-    "Before building this, a couple of details need clarification:",
-    "",
-    ...questions.map((q, index) => `${index + 1}. ${q}`),
-    "",
-    "Once answered, re-apply the factory label to restart the run.",
-  ].join("\n");
-  await client.createIssueComment(issueNumber, body);
 }

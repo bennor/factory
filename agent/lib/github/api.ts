@@ -32,11 +32,20 @@ const REST_SCOPE_PERMISSIONS: Readonly<
 };
 
 export interface GitHubIssue {
+  readonly authorLogin: string;
   readonly body: string;
   readonly labels: readonly string[];
   readonly number: number;
   readonly state: string;
   readonly title: string;
+}
+
+export interface GitHubIssueComment {
+  readonly authorAssociation: string;
+  readonly authorLogin: string;
+  readonly body: string;
+  readonly createdAt: string;
+  readonly isBot: boolean;
 }
 
 export interface GitHubLabel {
@@ -350,8 +359,10 @@ export function createGitHubClient(
         number: number;
         state: string;
         title: string;
+        user?: { login?: string };
       }>("repo-read", "GET", `${repoPath}/issues/${issueNumber}`);
       return {
+        authorLogin: data.user?.login ?? "",
         body: data.body ?? "",
         labels: (data.labels ?? [])
           .map((label) => label.name ?? "")
@@ -455,6 +466,35 @@ export function createGitHubClient(
         "GET",
         `${repoPath}/deployments?sha=${encodeURIComponent(ref)}&per_page=30`
       );
+    },
+
+    async listIssueComments(
+      issueNumber: number
+    ): Promise<readonly GitHubIssueComment[]> {
+      const data = await request<
+        readonly {
+          author_association?: string;
+          body?: string | null;
+          created_at?: string;
+          user?: { login?: string; type?: string };
+        }[]
+      >(
+        "repo-read",
+        "GET",
+        `${repoPath}/issues/${issueNumber}/comments?per_page=100`
+      );
+      return data.map((comment) => {
+        const login = comment.user?.login ?? "";
+        const isBot =
+          comment.user?.type === "Bot" || login.toLowerCase().endsWith("[bot]");
+        return {
+          authorAssociation: comment.author_association ?? "NONE",
+          authorLogin: login,
+          body: comment.body ?? "",
+          createdAt: comment.created_at ?? "",
+          isBot,
+        };
+      });
     },
 
     async listLabels(): Promise<readonly GitHubLabel[]> {
