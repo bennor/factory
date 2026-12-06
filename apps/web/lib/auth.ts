@@ -43,6 +43,19 @@ export async function getDashboardIdentity(
   }
 }
 
+export interface DashboardUser {
+  readonly email: string | null;
+  readonly name: string;
+}
+
+export function dashboardUserInfo(identity: PassportIdentity): DashboardUser {
+  const name = identity.name?.trim() || identity.email || identity.subject;
+  return {
+    email: identity.email ?? null,
+    name,
+  };
+}
+
 export function dashboardUserLabel(identity: PassportIdentity): string {
-  return identity.email ?? identity.name ?? identity.subject;
+  return dashboardUserInfo(identity).name;
 }

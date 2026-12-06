@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import "./vercel-brand.css";
@@ -20,6 +20,10 @@ export const metadata: Metadata = {
   description:
     "Automated runs from GitHub issue to signed draft pull request, preview deployment, and Agent Runs trace.",
   title: "Factory",
+};
+
+export const viewport: Viewport = {
+  colorScheme: "light dark",
 };
 
 export default function RootLayout({

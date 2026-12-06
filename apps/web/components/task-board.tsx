@@ -449,158 +449,139 @@ export function TaskBoard({
   }, [filteredItems, groupBy]);
 
   return (
-    <div className="vbg-stack">
-      <section className="vbg-custom-opening">
-        <div className="vbg-reading vbg-flow">
-          <h1 className="vbg-title">Factory</h1>
-          <p className="vbg-lede">
+    <div className="vbg-custom-page">
+      <section className="vbg-custom-header-bar">
+        <div className="vbg-custom-header-copy">
+          <h1 className="vbg-custom-page-title">Runs</h1>
+          <p className="vbg-custom-page-subtitle">
             GitHub issues processed into signed draft pull requests, preview
             deployments, and Agent Runs traces.
           </p>
         </div>
-        <aside
-          aria-label="Allowlisted repositories"
-          className="vbg-custom-repo-panel"
-        >
-          <span className="vbg-label">Allowlisted repositories</span>
-          <ul className="vbg-custom-repo-list">
-            {repoCounts.map(([repo, count]) => (
-              <li className="vbg-custom-repo-row" key={repo}>
-                <a
-                  className="vbg-custom-link vbg-mono"
-                  href={`https://github.com/${repo}`}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  {repo} ↗
-                </a>
-                <span className="vbg-meta vbg-numeric">
-                  {count} {count === 1 ? "issue" : "issues"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </aside>
       </section>
 
-      <div className="vbg-stat-strip">
-        <div className="vbg-stat">
-          <p className="vbg-stat-label">Work items</p>
-          <p className="vbg-stat-value vbg-numeric">{stats.issues}</p>
-          <p className="vbg-stat-detail">
+      <section aria-label="Summary metrics" className="vbg-custom-kpi-grid">
+        <div className="vbg-custom-kpi-cell">
+          <p className="vbg-custom-kpi-label">Work items</p>
+          <p className="vbg-custom-kpi-value">{stats.issues}</p>
+          <p className="vbg-custom-kpi-detail">
             {isMock
               ? "Mock dataset"
               : `${stats.totalRuns} total ${stats.totalRuns === 1 ? "run" : "runs"}`}
           </p>
         </div>
-        <div className="vbg-stat">
-          <p className="vbg-stat-label">Active</p>
-          <p className="vbg-stat-value vbg-numeric">{stats.active}</p>
-          <p className="vbg-stat-detail">Running in pipeline now</p>
+        <div className="vbg-custom-kpi-cell">
+          <p className="vbg-custom-kpi-label">Active</p>
+          <p className="vbg-custom-kpi-value">{stats.active}</p>
+          <p className="vbg-custom-kpi-detail">Running in pipeline now</p>
         </div>
-        <div className="vbg-stat">
-          <p className="vbg-stat-label">Awaiting human review</p>
-          <p className="vbg-stat-value vbg-numeric">{stats.awaiting}</p>
-          <p className="vbg-stat-detail">Draft PR or clarification open</p>
-        </div>
-        <div className="vbg-stat">
-          <p className="vbg-stat-label">Completed</p>
-          <p className="vbg-stat-value vbg-numeric">{stats.completed}</p>
-          <p className="vbg-stat-detail">Merged, closed, or resolved</p>
-        </div>
-      </div>
-
-      <section aria-label="Task filters" className="vbg-custom-controls">
-        <div className="vbg-custom-filter-group">
-          <fieldset
-            aria-label="Group work items by"
-            className="vbg-custom-segmented"
-          >
-            {GROUP_OPTIONS.map((option) => (
-              <button
-                aria-pressed={groupBy === option.id}
-                className={
-                  groupBy === option.id
-                    ? "vbg-custom-seg-btn vbg-custom-seg-btn-active"
-                    : "vbg-custom-seg-btn"
-                }
-                data-group={option.id}
-                key={option.id}
-                onClick={handleGroupClick}
-                type="button"
-              >
-                {option.label}
-              </button>
-            ))}
-          </fieldset>
-
-          <select
-            aria-label="Filter by repository"
-            className="vbg-custom-select"
-            onChange={handleRepoChange}
-            value={repoFilter}
-          >
-            <option value="all">All repositories</option>
-            {repoCounts.map(([repo]) => (
-              <option key={repo} value={repo}>
-                {repo}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter by task type"
-            className="vbg-custom-select"
-            onChange={handleTypeChange}
-            value={typeFilter}
-          >
-            <option value="all">All types</option>
-            {typeOptions.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <button
-          className="vbg-custom-action-btn"
-          disabled={refreshing}
-          onClick={handleRefreshClick}
-          type="button"
-        >
-          {refreshing ? "Refreshing..." : "Refresh"}
-        </button>
-      </section>
-
-      {filteredItems.length === 0 ? (
-        <div className="vbg-custom-empty vbg-reading vbg-flow">
-          <h2 className="vbg-heading-20">No tasks yet</h2>
-          <p>
-            Apply the <code className="vbg-mono">factory</code> label to an
-            issue in an allowlisted repository to start a run. Each issue
-            appears here with its latest run, pipeline progress, GitHub links,
-            preview deployment, and Agent Runs trace.
+        <div className="vbg-custom-kpi-cell">
+          <p className="vbg-custom-kpi-label">Awaiting human review</p>
+          <p className="vbg-custom-kpi-value">{stats.awaiting}</p>
+          <p className="vbg-custom-kpi-detail">
+            Draft PR or clarification open
           </p>
         </div>
-      ) : (
-        groups.map((group) => (
-          <section className="vbg-section" key={group.key}>
-            <div className="vbg-custom-group-header">
-              <h2 className="vbg-heading-20">{group.label}</h2>
-              <span className="vbg-custom-group-count">
-                {group.items.length}{" "}
-                {group.items.length === 1 ? "issue" : "issues"}
-              </span>
-            </div>
-            <div className="vbg-custom-ledger">
-              {group.items.map((item) => (
-                <WorkItemRow item={item} key={item.key} />
+        <div className="vbg-custom-kpi-cell">
+          <p className="vbg-custom-kpi-label">Completed</p>
+          <p className="vbg-custom-kpi-value">{stats.completed}</p>
+          <p className="vbg-custom-kpi-detail">Merged, closed, or resolved</p>
+        </div>
+      </section>
+
+      <section aria-label="Work items" className="vbg-custom-surface">
+        <div className="vbg-custom-toolbar">
+          <div className="vbg-custom-filter-group">
+            <fieldset
+              aria-label="Group work items by"
+              className="vbg-custom-segmented"
+            >
+              {GROUP_OPTIONS.map((option) => (
+                <button
+                  aria-pressed={groupBy === option.id}
+                  className={
+                    groupBy === option.id
+                      ? "vbg-custom-seg-btn vbg-custom-seg-btn-active"
+                      : "vbg-custom-seg-btn"
+                  }
+                  data-group={option.id}
+                  key={option.id}
+                  onClick={handleGroupClick}
+                  type="button"
+                >
+                  {option.label}
+                </button>
               ))}
+            </fieldset>
+
+            <select
+              aria-label="Filter by repository"
+              className="vbg-custom-select"
+              onChange={handleRepoChange}
+              value={repoFilter}
+            >
+              <option value="all">All repositories</option>
+              {repoCounts.map(([repo]) => (
+                <option key={repo} value={repo}>
+                  {repo}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by task type"
+              className="vbg-custom-select"
+              onChange={handleTypeChange}
+              value={typeFilter}
+            >
+              <option value="all">All types</option>
+              {typeOptions.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            className="vbg-custom-action-btn"
+            disabled={refreshing}
+            onClick={handleRefreshClick}
+            type="button"
+          >
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
+
+        {filteredItems.length === 0 ? (
+          <div className="vbg-custom-empty vbg-reading vbg-flow">
+            <h2 className="vbg-heading-20">No tasks yet</h2>
+            <p>
+              Apply the <code className="vbg-mono">factory</code> label to an
+              issue in an allowlisted repository to start a run. Each issue
+              appears here with its latest run, pipeline progress, GitHub links,
+              preview deployment, and Agent Runs trace.
+            </p>
+          </div>
+        ) : (
+          groups.map((group) => (
+            <div key={group.key}>
+              <div className="vbg-custom-group-band">
+                <h2 className="vbg-custom-group-title">{group.label}</h2>
+                <span className="vbg-custom-group-count vbg-mono">
+                  {group.items.length}{" "}
+                  {group.items.length === 1 ? "issue" : "issues"}
+                </span>
+              </div>
+              <div>
+                {group.items.map((item) => (
+                  <WorkItemRow item={item} key={item.key} />
+                ))}
+              </div>
             </div>
-          </section>
-        ))
-      )}
+          ))
+        )}
+      </section>
     </div>
   );
 }

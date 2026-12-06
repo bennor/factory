@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { SiteShell } from "../components/site-shell.js";
 import { TaskBoard } from "../components/task-board.js";
-import { dashboardUserLabel, getDashboardIdentity } from "../lib/auth.js";
+import { dashboardUserInfo, getDashboardIdentity } from "../lib/auth.js";
 import { loadDashboardRuns } from "../lib/runs-data.js";
 
 export default async function HomePage() {
@@ -10,11 +10,13 @@ export default async function HomePage() {
 
   if (!identity) {
     return (
-      <SiteShell metaPrimary="Authentication required">
-        <section className="vbg-section">
-          <div className="vbg-reading vbg-flow">
-            <h1 className="vbg-title">Sign in with Vercel Passport</h1>
-            <p className="vbg-lede">
+      <SiteShell>
+        <section className="vbg-custom-panel">
+          <div className="vbg-custom-panel-body vbg-reading">
+            <h1 className="vbg-custom-page-title">
+              Sign in with Vercel Passport
+            </h1>
+            <p className="vbg-custom-page-subtitle">
               Access requires an authenticated Vercel Passport session.
             </p>
           </div>
@@ -27,8 +29,9 @@ export default async function HomePage() {
 
   return (
     <SiteShell
-      metaPrimary={dashboardUserLabel(identity)}
-      metaSecondary={isMock ? "Mock data" : "Live runs"}
+      activeNav="runs"
+      modeLabel={isMock ? "Mock" : "Live"}
+      user={dashboardUserInfo(identity)}
     >
       <TaskBoard
         allowedRepos={allowedRepos}

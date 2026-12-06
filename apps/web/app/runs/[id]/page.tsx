@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { RunDetailView } from "../../../components/run-detail-view.js";
 import { SiteShell } from "../../../components/site-shell.js";
-import { dashboardUserLabel, getDashboardIdentity } from "../../../lib/auth.js";
+import { dashboardUserInfo, getDashboardIdentity } from "../../../lib/auth.js";
 import { loadDashboardRunDetail } from "../../../lib/runs-data.js";
 
 export default async function RunDetailPage({
@@ -15,11 +15,13 @@ export default async function RunDetailPage({
 
   if (!identity) {
     return (
-      <SiteShell metaPrimary="Authentication required">
-        <section className="vbg-section">
-          <div className="vbg-reading vbg-flow">
-            <h1 className="vbg-title">Sign in with Vercel Passport</h1>
-            <p className="vbg-lede">
+      <SiteShell>
+        <section className="vbg-custom-panel">
+          <div className="vbg-custom-panel-body vbg-reading">
+            <h1 className="vbg-custom-page-title">
+              Sign in with Vercel Passport
+            </h1>
+            <p className="vbg-custom-page-subtitle">
               Access to run records requires an authenticated Vercel Passport
               session.
             </p>
@@ -37,8 +39,10 @@ export default async function RunDetailPage({
 
   return (
     <SiteShell
-      metaPrimary={dashboardUserLabel(identity)}
-      metaSecondary={detail.record.repo}
+      activeNav="runs"
+      breadcrumb={`${detail.record.repo}#${detail.record.issueNumber}`}
+      modeLabel={detail.isMock ? "Mock" : "Live"}
+      user={dashboardUserInfo(identity)}
     >
       <RunDetailView
         initialRecord={detail.record}
