@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import type { ReactNode } from "react";
+import "./vercel-brand.css";
 import "./dashboard.css";
 
 const geistSans = Geist({
@@ -31,9 +32,6 @@ export default function RootLayout({
       className={`vbg-report ${geistSans.variable} ${geistMono.variable}`}
       lang="en"
     >
-      <head>
-        <link href="/vercel-brand.css" rel="stylesheet" />
-      </head>
       <body className="vbg-report">{children}</body>
     </html>
   );

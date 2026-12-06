@@ -1,8 +1,8 @@
 import { connection } from "next/server";
-import { SiteShell } from "../components/site-shell.js";
-import { TaskBoard } from "../components/task-board.js";
-import { dashboardUserLabel, getDashboardIdentity } from "../lib/auth.js";
-import { loadDashboardRuns } from "../lib/runs-data.js";
+import { SiteShell } from "./_components/site-shell.js";
+import { TaskBoard } from "./_components/task-board.js";
+import { dashboardUserLabel, getDashboardIdentity } from "./_lib/auth.js";
+import { loadDashboardRuns } from "./_lib/runs-data.js";
 
 export default async function HomePage() {
   await connection();

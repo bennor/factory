@@ -6,10 +6,10 @@ import type {
   RunPreview,
   RunPullRequest,
   RunRecord,
-} from "../../../../../agent/lib/factory/run-record.js";
-import { SiteShell } from "../../../components/site-shell.js";
-import { dashboardUserLabel, getDashboardIdentity } from "../../../lib/auth.js";
-import { loadDashboardRunDetail } from "../../../lib/runs-data.js";
+} from "../../../agent/lib/factory/run-record.js";
+import { SiteShell } from "../../_components/site-shell.js";
+import { dashboardUserLabel, getDashboardIdentity } from "../../_lib/auth.js";
+import { loadDashboardRunDetail } from "../../_lib/runs-data.js";
 
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);

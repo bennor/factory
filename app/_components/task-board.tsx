@@ -11,7 +11,7 @@ import {
 import type {
   RunRecord,
   RunStatus,
-} from "../../../agent/lib/factory/run-record.js";
+} from "../../agent/lib/factory/run-record.js";
 
 type GroupMode = "status" | "repo" | "type" | "none";
 

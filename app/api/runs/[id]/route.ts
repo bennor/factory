@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { getDashboardIdentity } from "../../../../lib/auth.js";
-import { loadDashboardRunDetail } from "../../../../lib/runs-data.js";
+import { getDashboardIdentity } from "../../../_lib/auth.js";
+import { loadDashboardRunDetail } from "../../../_lib/runs-data.js";
 
 export async function GET(
   request: NextRequest,

@@ -1,11 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { getDashboardIdentity } from "./lib/auth.js";
+import { getDashboardIdentity } from "./app/_lib/auth.js";
 
 /**
  * Gates every dashboard page and API endpoint behind Vercel Passport.
  *
- * Agent routes (`/eve/*` and `/_eve_internal/*`) are handled by the `eve`
- * service in root `vercel.ts` and excluded from this matcher.
+ * Agent routes (`/eve/*` and `/_eve_internal/*`) are handled by `withEve` and
+ * excluded from this matcher.
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const identity = await getDashboardIdentity(request);

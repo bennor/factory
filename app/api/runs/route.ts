@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { getDashboardIdentity } from "../../../lib/auth.js";
-import { loadDashboardRuns } from "../../../lib/runs-data.js";
+import { getDashboardIdentity } from "../../_lib/auth.js";
+import { loadDashboardRuns } from "../../_lib/runs-data.js";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const identity = await getDashboardIdentity(request);
