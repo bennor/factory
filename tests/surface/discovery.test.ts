@@ -101,14 +101,14 @@ describe("the stations", () => {
 });
 
 describe("memory", () => {
-  test("the orchestrator has the brain and per-user preferences as built-in memory slots", () => {
-    expect(discovery.memory.root).toEqual(["brain", "preferences"]);
+  test("the orchestrator uses eve's built-in default memory slot", () => {
+    expect(discovery.memory.root).toEqual(["memory"]);
   });
 
-  test("the stations that work in the repository mount the brain, and nobody else has memory", () => {
-    expect(discovery.memory.analyst).toEqual(["brain"]);
-    expect(discovery.memory.implementer).toEqual(["brain"]);
-    expect(discovery.memory.reviewer).toEqual(["brain"]);
+  test("subagents mount no custom memory slots", () => {
+    expect(discovery.memory.analyst).toEqual([]);
+    expect(discovery.memory.implementer).toEqual([]);
+    expect(discovery.memory.reviewer).toEqual([]);
     expect(discovery.memory.classifier).toEqual([]);
     expect(discovery.memory.researcher).toEqual([]);
   });
