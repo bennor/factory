@@ -724,6 +724,20 @@
   justify-content: space-between;
 }
 
+.vbg-custom-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vbg-space-1) var(--vbg-space-4);
+  align-items: baseline;
+  max-width: none;
+  font-size: var(--vbg-type-metadata);
+  color: var(--vbg-text-secondary);
+}
+
+.vbg-custom-nowrap {
+  white-space: nowrap;
+}
+
 /* Issue run switcher on /runs/[id] when multiple runs exist for one issue. */
 .vbg-custom-run-switcher {
   display: flex;

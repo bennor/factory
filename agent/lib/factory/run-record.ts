@@ -62,8 +62,25 @@ export interface RunTriageInfo {
   readonly appliedLabels: readonly string[];
   readonly complexity: string;
   readonly lane: string;
+  readonly model?: string;
   readonly priority: string;
   readonly type: string;
+}
+
+export interface RunClassifierInfo {
+  readonly model?: string;
+  readonly questions: readonly string[];
+  readonly summary: string;
+}
+
+export interface RunResearchInfo {
+  readonly findings: readonly {
+    readonly claim: string;
+    readonly confidence: string;
+    readonly notes: string;
+  }[];
+  readonly model?: string;
+  readonly summary: string;
 }
 
 export interface RunDiffGateInfo {
@@ -91,6 +108,7 @@ export interface RunCriterionResult {
 export interface RunReviewInfo {
   readonly blockingFindings: readonly string[];
   readonly criteriaResults: readonly RunCriterionResult[];
+  readonly model?: string;
   readonly reviewedSha: string;
   readonly summary: string;
   readonly verdict: "approve" | "request_changes" | "reject";
@@ -110,6 +128,7 @@ export interface RunStageEvent {
 
 export interface RunStationEntry {
   readonly completedAt: string | null;
+  readonly model?: string;
   readonly runUrl: string | null;
   readonly sessionId: string;
   readonly startedAt: string;
@@ -121,6 +140,7 @@ export interface RunAnalysisInfo {
   readonly acceptanceCriteria: readonly string[];
   readonly affectedSurface: readonly string[];
   readonly approach: string;
+  readonly model?: string;
   readonly plan: readonly string[];
 }
 
@@ -129,6 +149,7 @@ export interface RunImplementationInfo {
     readonly change: string;
     readonly path: string;
   }[];
+  readonly model?: string;
   readonly pass: number;
   readonly pushed: boolean;
   readonly verification: readonly {
@@ -142,6 +163,7 @@ export interface RunRecord {
   readonly baseBranch: string;
   readonly branch: string;
   readonly checks: RunChecks | null;
+  readonly classifier?: RunClassifierInfo | null;
   readonly completedAt: string | null;
   readonly diffGate: RunDiffGateInfo | null;
   readonly error: string | null;
@@ -152,10 +174,12 @@ export interface RunRecord {
   readonly issueTitle: string;
   readonly issueUrl: string;
   readonly mode: "issue" | "ci_fix";
+  readonly orchestratorModel?: string;
   readonly passes: number;
   readonly pr: RunPullRequest | null;
   readonly previews: readonly RunPreview[] | null;
   readonly repo: string;
+  readonly research?: RunResearchInfo | null;
   readonly review: RunReviewInfo | null;
   readonly runUrl: string | null;
   readonly screenshots: readonly RunScreenshot[];
@@ -260,11 +284,24 @@ export function mergeStationRun(
     completedAt: completed
       ? (previous.completedAt ?? entry.completedAt)
       : entry.completedAt,
+    model: entry.model ?? previous.model,
     runUrl: entry.runUrl ?? previous.runUrl,
     startedAt: previous.startedAt,
     status: completed ? "completed" : "running",
   };
   return [...existing.slice(0, index), merged, ...existing.slice(index + 1)];
+}
+
+/** Merge multiple station run lists monotonically, sorted by start time. */
+export function mergeStationRunLists(
+  base: readonly RunStationEntry[],
+  incoming: readonly RunStationEntry[]
+): readonly RunStationEntry[] {
+  let acc: readonly RunStationEntry[] = base;
+  for (const entry of incoming) {
+    acc = mergeStationRun(acc, entry);
+  }
+  return [...acc].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
 function markStationCompleted(

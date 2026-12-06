@@ -28,6 +28,7 @@ import type {
   ResearcherOutput,
   ReviewerOutput,
 } from "../lib/factory/types.js";
+import { MODELS } from "../lib/models.js";
 import { stationOutput } from "../lib/stations/result.js";
 import {
   ANALYST_OUTPUT_SCHEMA,
@@ -42,6 +43,7 @@ const MAX_IMPLEMENTER_PASSES = 3;
 const reviewSummary = (review: ReviewerOutput) => ({
   blockingFindings: review.blocking_findings,
   criteriaResults: review.criteria_results,
+  model: MODELS.reviewer,
   reviewedSha: review.reviewed_sha,
   summary: review.summary,
   verdict: review.verdict,
@@ -134,11 +136,13 @@ export default defineWorkflowTool({
           detail: `Triaged as ${triage.type} (${triage.lane}, ${triage.priority})`,
           stage: "triage",
         },
+        orchestratorModel: MODELS.orchestrator,
         stage: "triage",
         triage: {
           appliedLabels: triage.labels,
           complexity: triage.complexity,
           lane: triage.lane,
+          model: MODELS.decision,
           priority: triage.priority,
           type: triage.type,
         },
@@ -173,7 +177,18 @@ export default defineWorkflowTool({
           await clsRes.result()
         ) as ClassifierOutput;
         await recordRunUpdate(runId, {
+          appendEvent: {
+            at: new Date().toISOString(),
+            detail: `Classifier requested clarification (${cls.questions.length} questions)`,
+            stage: "triage",
+          },
+          classifier: {
+            model: MODELS.classifier,
+            questions: cls.questions,
+            summary: cls.summary,
+          },
           completedAt: new Date().toISOString(),
+          completeStation: "classifier",
           stage: "done",
           status: "needs_clarification",
         });
@@ -223,6 +238,24 @@ export default defineWorkflowTool({
           "researcher",
           await res.result()
         ) as ResearcherOutput;
+        await recordRunUpdate(runId, {
+          appendEvent: {
+            at: new Date().toISOString(),
+            detail: `Research finished (${research.findings.length} findings)`,
+            stage: "research",
+          },
+          completeStation: "researcher",
+          research: {
+            findings: research.findings.map((f) => ({
+              claim: f.claim,
+              confidence: f.confidence,
+              notes: f.notes,
+            })),
+            model: MODELS.researcher,
+            summary: research.summary,
+          },
+          stage: "analyst",
+        });
       }
 
       const analystRes = await ctx
@@ -245,6 +278,7 @@ export default defineWorkflowTool({
           acceptanceCriteria: analyst.acceptance_criteria,
           affectedSurface: analyst.affected_surface,
           approach: analyst.approach,
+          model: MODELS.analyst,
           plan: analyst.plan,
         },
         appendEvent: {
@@ -289,6 +323,7 @@ export default defineWorkflowTool({
           completeStation: "implementer",
           implementation: {
             changes: impl.change_summary,
+            model: MODELS.implementer,
             pass,
             pushed: impl.pushed,
             verification: impl.verification,

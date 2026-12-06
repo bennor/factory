@@ -16,12 +16,14 @@ import {
 } from "#lib/factory/run-record.js";
 import {
   listRuns,
+  listStationRuns,
   patchRun,
   readRun,
   readRunIdForSession,
   resetRunMemory,
   writeRun,
   writeSessionRunIndex,
+  writeStationRun,
 } from "#lib/factory/run-store.js";
 
 describe("run-record and run-store", () => {
@@ -154,6 +156,23 @@ describe("run-record and run-store", () => {
     });
     expect(afterImpl?.stationRuns?.[1]?.status).toBe("completed");
     expect(afterImpl?.stationRuns?.[1]?.completedAt).toBeTruthy();
+
+    // Isolated station blobs merge cleanly into readRun without touching the main record.
+    await writeStationRun(run.id, {
+      completedAt: null,
+      model: "openai/gpt-6.1-sol-fast",
+      runUrl:
+        "https://vercel.com/vercel-internal-playground/bennor-factory/observability/agent-runs/wrun_01JREV0000000000001",
+      sessionId: "wrun_01JREV0000000000001",
+      startedAt: "2026-12-06T01:03:00.000Z",
+      station: "reviewer",
+      status: "running",
+    });
+    expect(await listStationRuns(run.id)).toHaveLength(1);
+    const merged = await readRun(run.id);
+    expect(
+      merged?.stationRuns?.find((s) => s.station === "reviewer")?.model
+    ).toBe("openai/gpt-6.1-sol-fast");
   });
 
   test("rejects traversal run ids", () => {
