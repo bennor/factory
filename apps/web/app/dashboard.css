@@ -1,0 +1,200 @@
+/* Page-owned layout and status styles built strictly on published --vbg-* tokens. */
+
+.vbg-custom-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vbg-space-4);
+  align-items: flex-end;
+  justify-content: space-between;
+  padding-bottom: var(--vbg-space-4);
+  border-bottom: 1px solid var(--vbg-border-subtle);
+}
+
+.vbg-custom-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vbg-space-4);
+  align-items: flex-end;
+}
+
+.vbg-custom-control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vbg-space-1);
+}
+
+.vbg-custom-control label {
+  font-size: var(--vbg-type-label);
+  font-weight: var(--vbg-weight-medium);
+  color: var(--vbg-text-secondary);
+}
+
+.vbg-custom-select {
+  height: 36px;
+  padding: 0 var(--vbg-space-3);
+  font-family: inherit;
+  font-size: var(--vbg-type-compact);
+  color: var(--vbg-text-primary);
+  background: var(--vbg-surface-primary);
+  border: 1px solid var(--vbg-border-default);
+  border-radius: var(--vbg-radius-small);
+}
+
+.vbg-custom-action-btn {
+  height: 36px;
+  padding: 0 var(--vbg-space-4);
+  font-family: inherit;
+  font-size: var(--vbg-type-compact);
+  font-weight: var(--vbg-weight-medium);
+  color: var(--vbg-text-primary);
+  cursor: pointer;
+  background: var(--vbg-surface-primary);
+  border: 1px solid var(--vbg-border-default);
+  border-radius: var(--vbg-radius-small);
+}
+
+.vbg-custom-action-btn:hover {
+  border-color: var(--vbg-border-strong);
+}
+
+.vbg-custom-action-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.vbg-custom-group-header {
+  display: flex;
+  gap: var(--vbg-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--vbg-space-3);
+}
+
+.vbg-custom-group-count {
+  font-size: var(--vbg-type-compact);
+  font-variant-numeric: tabular-nums;
+  color: var(--vbg-text-secondary);
+}
+
+.vbg-custom-status {
+  display: inline-flex;
+  gap: var(--vbg-space-2);
+  align-items: center;
+  font-weight: var(--vbg-weight-medium);
+  white-space: nowrap;
+}
+
+.vbg-custom-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--vbg-text-secondary);
+  border-radius: 50%;
+}
+
+.vbg-custom-dot-active {
+  background: var(--vbg-color-info);
+}
+
+.vbg-custom-dot-review {
+  background: var(--vbg-color-warning);
+}
+
+.vbg-custom-dot-success {
+  background: var(--vbg-color-success);
+}
+
+.vbg-custom-dot-error {
+  background: var(--vbg-color-error);
+}
+
+.vbg-custom-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vbg-space-3);
+  white-space: nowrap;
+}
+
+.vbg-custom-link {
+  color: var(--vbg-text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--vbg-border-strong);
+  text-underline-offset: 3px;
+}
+
+.vbg-custom-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.vbg-custom-task-title {
+  display: block;
+  font-weight: var(--vbg-weight-medium);
+  color: var(--vbg-text-primary);
+  text-decoration: none;
+}
+
+.vbg-custom-task-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.vbg-custom-subline {
+  display: block;
+  margin-top: var(--vbg-space-1);
+  font-size: var(--vbg-type-metadata);
+  color: var(--vbg-text-secondary);
+}
+
+.vbg-custom-link-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--vbg-space-4);
+  padding: var(--vbg-space-4) 0;
+  border-top: 1px solid var(--vbg-border-subtle);
+  border-bottom: 1px solid var(--vbg-border-subtle);
+}
+
+.vbg-custom-link-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vbg-space-1);
+  min-width: 0;
+}
+
+.vbg-custom-screenshots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--vbg-space-6);
+}
+
+.vbg-custom-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vbg-space-2);
+  margin: 0;
+}
+
+.vbg-custom-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--vbg-border-subtle);
+  border-radius: var(--vbg-radius);
+}
+
+.vbg-custom-code-block {
+  padding: var(--vbg-space-4);
+  margin: 0;
+  overflow-x: auto;
+  font-size: var(--vbg-type-metadata);
+  line-height: var(--vbg-leading-compact);
+  background: var(--vbg-surface-secondary);
+  border: 1px solid var(--vbg-border-subtle);
+  border-radius: var(--vbg-radius);
+}
+
+.vbg-custom-empty {
+  padding: var(--vbg-space-8) 0;
+  border-top: 1px solid var(--vbg-border-subtle);
+  border-bottom: 1px solid var(--vbg-border-subtle);
+}

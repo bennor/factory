@@ -22,7 +22,7 @@ export async function startRunRecord(params: {
   let id = params.sessionId;
   try {
     const meta = getWorkflowMetadata();
-    if (meta?.workflowRunId) {
+    if (meta.workflowRunId) {
       id = meta.workflowRunId;
     }
   } catch {

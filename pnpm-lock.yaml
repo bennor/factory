@@ -187,6 +187,9 @@ importers:
       '@vercel/oidc':
         specifier: ^5.0.1
         version: 5.0.1
+      '@vercel/passport':
+        specifier: ^1.2.0
+        version: 1.2.0
       ai:
         specifier: ^7.0.173
         version: 7.0.173(zod@4.6.7)
@@ -1089,6 +1092,10 @@ packages:
     resolution: {integrity: sha512-AaJchX1vXUOJy8WsBFRqJ0nANcCzyPebYE5tu4Ld6WC0O4/bMQM9C5EmZrI0lrFXdcGcy2QyVmTma8GcncmTTw==}
     engines: {node: '>= 20'}
 
+  '@vercel/passport@1.2.0':
+    resolution: {integrity: sha512-9cgO8cw1zLpHOaOM8WxtBPDlJlnSsB1MoKbBlbn5KM9HNrCHzgKyNlCCfWPgraRNP3CmNySSRDIqrViCn36UWw==}
+    engines: {node: '>= 20'}
+
   '@vitest/mocker@5.1.0':
     resolution: {integrity: sha512-5umB9/jlWcqVS6fsrFmv5Gdnpu6wAUio/lEOwAmvB7v+lFo/IW2B9FhAD0p19GCULTgMzLCdUmuCDCnAzWgppQ==}
     peerDependencies:
@@ -1402,6 +1409,9 @@ packages:
 
   jose@5.10.0:
     resolution: {integrity: sha512-s+3Al/p9g32Iq+oqXxkW//7jk2Vig6FF1CFqzVXoTUXt2qz89YWbL+OwS17NFYEvxC35n0FKeGO2LGYSxeM2Gg==}
+
+  jose@5.9.6:
+    resolution: {integrity: sha512-AMlnetc9+CV9asI19zHmrgS/WYsWUwCn2R7RzlbJWD7F9eWYUTGyBmU9o6PxngtLGOiDGPRu+Uc4fhKzbpteZQ==}
 
   json-schema@0.4.0:
     resolution: {integrity: sha512-es94M3nTIfsEPisRafak+HDLfHXnKBhV3vU5eqPcS3flIWqcxJWgXHXiey3YrpaNsanY5ei1VoYEbOzijuq9BA==}
@@ -2535,6 +2545,10 @@ snapshots:
       '@vercel/cli-config': 0.4.0
       '@vercel/cli-exec': 1.1.0
 
+  '@vercel/passport@1.2.0':
+    dependencies:
+      jose: 5.9.6
+
   '@vitest/mocker@5.1.0(vite@8.3.7(@types/node@24.19.0)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
@@ -2766,6 +2780,8 @@ snapshots:
   isexe@2.0.0: {}
 
   jose@5.10.0: {}
+
+  jose@5.9.6: {}
 
   json-schema@0.4.0: {}
 

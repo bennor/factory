@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "extends": ["ultracite/biome/core"],
+  "files": {
+    "includes": ["!apps/web/.next", "!apps/web/public/vercel-brand.css"]
+  },
   "linter": {
     "rules": {
       "style": {

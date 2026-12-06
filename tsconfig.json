@@ -11,10 +11,12 @@
     "allowImportingTsExtensions": true
   },
   "include": [
+    "vercel.ts",
     "agent/**/*.ts",
     "evals/**/*.ts",
     "tests/**/*.ts",
     "scripts/**/*.ts",
     "vitest.config.ts"
-  ]
+  ],
+  "exclude": ["apps/web", "tests/web", "node_modules"]
 }

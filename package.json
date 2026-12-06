@@ -11,15 +11,18 @@
   },
   "scripts": {
     "build": "eve build",
+    "build:web": "next build apps/web --webpack",
     "check": "ultracite check",
     "dev": "eve dev",
+    "dev:mock": "FACTORY_DASHBOARD_DATA=mock next dev apps/web --webpack",
+    "dev:web": "next dev apps/web --webpack",
     "discovery": "node scripts/check-discovery.ts",
     "eval": "eve eval",
     "fix": "ultracite fix",
     "start": "eve start",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p apps/web/tsconfig.json",
     "validate": "pnpm run check && pnpm run typecheck && pnpm run test && pnpm run discovery"
   },
   "dependencies": {
@@ -27,6 +30,7 @@
     "@vercel/blob": "^2.9.0",
     "@vercel/connect": "^2.9.3",
     "@vercel/oidc": "^5.0.1",
+    "@vercel/passport": "^1.2.0",
     "ai": "^7.0.173",
     "eve": "1.9.0",
     "next": "^16.5.0",
