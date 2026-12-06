@@ -2,87 +2,86 @@
 
 The entire delivery pipeline runs inside a single durable workflow tool (`agent/tools/factory.ts`, `"use workflow"`). Each step and action is implemented in its own module under `agent/lib/factory/`.
 
-## End-to-end flow
+## 1. System and observability topology
+
+```mermaid
+flowchart LR
+    GH["GitHub Webhooks<br/>factory label · @mention · red CI · issues.closed"]
+    Root["Root Dispatcher<br/>anthropic/claude-opus-5.5-fast<br/>No sandbox · no shell"]
+    WF["Deterministic Workflow<br/>factory ('use workflow')"]
+    PrivBlob["Private Blob<br/>factory-runs/ · factory-stations/<br/>locks · branch pins (useCache: false)"]
+    PubBlob["Public Evidence Blob<br/>Reviewer PNG screenshots"]
+    WebUI["Passport-Gated Dashboard<br/>/ · /repositories · /runs/[id]<br/>Step summaries · Lightbox · Delete"]
+
+    GH -->|"issues.closed -> cancel open runs"| PrivBlob
+    GH -->|"allowlisted repo"| Root
+    Root -->|"single tool call"| WF
+    WF -->|"stage updates + Flash 3.8 summaries"| PrivBlob
+    WF -->|"app-runtime screenshot upload"| PubBlob
+    PrivBlob --> WebUI
+    PubBlob --> WebUI
+    WebUI -.->|"DELETE /api/runs/[id]"| PrivBlob
+```
+
+## 2. Issue delivery pipeline (`mode: "issue"`)
+
+`isIssueStillOpen` (`"use step"`) runs before `researcher`, `analyst`, each `implementer` pass, `reviewer`, and `publishDraftPr`. If the GitHub issue closes mid-run, the workflow marks the run `cancelled` and exits cleanly through `finally`.
 
 ```mermaid
 flowchart TD
-    Trigger["GitHub Webhook<br/>factory label / @mention / red CI on factory/*"]
-    Root["Root Dispatcher (anthropic/claude-opus-5.5-fast)<br/>No sandbox · no shell · built-in default memory"]
-    Trigger --> Root
+    Bind["1. bindTarget ('use step')<br/>Allowlist · stamped target · open-PR check · Blob lock · branch pin"]
+    Triage["2. runIssueTriage ('use step')<br/>REST issue + trusted comments + factory Q&A<br/>decide() on openai/gpt-6-luna-decisions"]
+    Bind --> Triage
 
-    Root -->|"calls deterministic tool"| WF["factory ('use workflow')<br/>agent/tools/factory.ts"]
+    Triage -->|"duplicate / answer"| EarlyExit["Return outcome"]
+    Triage -->|"clarify (< 2 human reply rounds)"| Cls["classifier (openai/gpt-6.1-terra-fast)<br/>Root posts single clarification comment"]
+    Triage -->|"pipeline"| OptRes{"needs_research?"}
 
-    subgraph Pipeline["Deterministic Workflow Pipeline (mode: issue)"]
-        direction TB
-        Bind["1. bindTarget ('use step')<br/>Validate FACTORY_REPOS allowlist · enforce stamped target<br/>Check open PR · acquire private Blob lock · pin branch"]
-        Triage["2. runIssueTriage ('use step')<br/>GitHub REST issue + trusted comments + factory Q&A<br/>decide() on openai/gpt-6-luna-decisions · apply labels<br/>(max 2 clarification rounds)"]
-        Bind --> Triage
+    OptRes -->|"yes"| Res["3. researcher<br/>anthropic/claude-opus-5.5"]
+    OptRes -->|"no"| Analyst
+    Res --> Analyst["4. analyst (read-only sandbox)<br/>openai/gpt-6.1-terra-fast<br/>Plan + sandbox-verifiable criteria"]
 
-        Triage -->|"duplicate"| Dup["Return duplicate candidates"]
-        Triage -->|"answer"| Ans["Return answer summary"]
-        Triage -->|"clarify (< 2 rounds)"| Cls["classifier subagent<br/>openai/gpt-6.1-terra-fast"]
-        Cls --> ClsReply["Root posts single clarification comment<br/>(reply + @mention or re-apply factory to continue)"]
+    Analyst --> Impl["5a. implementer (deny-all sandbox)<br/>google/gemini-4-neon<br/>Code · CLI checks · signed push"]
+    Impl --> Gate["5b. verifyPushedDiff ('use step')<br/>SHA · file/line caps · protected paths · secrets"]
+    Gate -->|"violations"| Retry{"pass < 3?"}
+    Gate -->|"pass"| Rev["5c. reviewer (read-only deny-all sandbox)<br/>openai/gpt-6.1-sol-fast (cross-vendor)<br/>Diff · checks · localhost Chromium screenshots"]
 
-        Triage -->|"pipeline"| OptRes{"needs_research?"}
-        OptRes -->|"yes"| Res["3. researcher subagent<br/>anthropic/claude-opus-5.5"]
-        OptRes -->|"no"| Analyst
-        Res --> Analyst["4. analyst subagent (read-only sandbox)<br/>openai/gpt-6.1-terra-fast<br/>Plan + pinned acceptance criteria"]
+    Rev -->|"request_changes / SHA mismatch"| Retry
+    Retry -->|"yes"| Impl
+    Retry -->|"no"| Exhausted["Return exhausted + findings"]
+    Rev -->|"reject"| Rejected["Return rejected + findings"]
+    Rev -->|"approve & SHA match"| Pub["6. publishDraftPr ('use step')<br/>draft: true · inline screenshots · factory-evidence-v1"]
 
-        Analyst --> LoopStart["5. Deterministic Review Loop (max 3 passes)"]
-        LoopStart --> Impl["5a. implementer subagent (deny-all sandbox)<br/>google/gemini-4-neon<br/>Code · test · signed push to pinned factory/* branch"]
-        Impl --> DiffGate["5b. verifyPushedDiff ('use step')<br/>Server-side SHA · file/line caps · protected paths · secret scan"]
-        DiffGate -->|"violations"| LoopCheck{"pass < 3?"}
-        DiffGate -->|"pass"| Rev["5c. reviewer subagent (read-only deny-all sandbox)<br/>openai/gpt-6.1-sol-fast (cross-vendor)<br/>Check diff · localhost Chromium screenshots"]
-        Rev -->|"request_changes / SHA mismatch"| LoopCheck
-        LoopCheck -->|"yes"| Impl
-        LoopCheck -->|"no"| Exhausted["Return exhausted + findings"]
-        Rev -->|"reject"| Rejected["Return rejected + findings"]
-        Rev -->|"approve & reviewed_sha === headSha"| Pub["6. publishDraftPr ('use step')<br/>Idempotent draft PR (draft: true)<br/>Inline screenshots + factory-evidence-v1 JSON"]
-    end
-
-    WF --> Bind
-    Pub --> Cleanup["7. finally: cleanupRun<br/>Release Blob lock · clear pin · retire unattended session"]
-    Dup --> Cleanup
-    Ans --> Cleanup
-    ClsReply --> Cleanup
+    EarlyExit --> Cleanup["7. finally: cleanupRun<br/>Release Blob lock · clear pin · retire unattended session"]
+    Cls --> Cleanup
     Exhausted --> Cleanup
     Rejected --> Cleanup
-
-    subgraph Observability["State, Evidence, and Dashboard"]
-        PrivBlob["Private Blob (BLOB_READ_WRITE_TOKEN)<br/>factory-runs/ · factory-stations/ · locks · pins<br/>origin reads (useCache: false)"]
-        PubBlob["Public Evidence Blob (EVIDENCE_READ_WRITE_TOKEN)<br/>Reviewer PNG screenshots for inline GitHub PRs"]
-        WebUI["Passport-Gated Dashboard (apps/web/)<br/>/ Runs (grouped by issue) · /repositories · /runs/[id]<br/>Live GitHub checks · Preview URLs · Subagent Runs"]
-    end
-
-    Pipeline -.->|"sequential stage updates"| PrivBlob
-    Rev -.->|"upload_evidence_screenshot (app runtime)"| PubBlob
-    PrivBlob --> WebUI
-    PubBlob --> WebUI
+    Pub --> Cleanup
 ```
 
-## Issue pipeline (`mode: "issue"`)
+## 3. CI-fix pipeline (`mode: "ci_fix"`)
+
+```mermaid
+flowchart LR
+    Verify["1. verifyCiFixTarget<br/>Open draft bot PR on factory/*<br/>matching failing SHA"]
+    Claim["2. claimCiFixAttempt<br/>Atomic Blob counter<br/>(max 2 attempts)"]
+    Diag["3. diagnoseCiChecks<br/>REST checks + logs<br/>decide() code vs infra"]
+    StopInfra["Report non-code failure"]
+    Pass["4. Single pass<br/>implementer -> verifyPushedDiff -> reviewer"]
+    Done["Report result<br/>(no new PR)"]
+
+    Verify --> Claim --> Diag
+    Diag -->|"non-code failure"| StopInfra
+    Diag -->|"code failure"| Pass --> Done
+```
+
+## Stage notes
 
 1. **`bindTarget`:** Validates repository against `FACTORY_REPOS`, enforces server-stamped issue number on unattended runs, checks for an existing open PR on the branch, acquires a private Blob run lock, and pins the single allowed push branch.
 2. **`runIssueTriage`:** Fetches the issue, trusted human follow-up comments (`OWNER`, `MEMBER`, `COLLABORATOR`, or issue author) plus prior factory questions (`buildIssueContextBody`), labels, and duplicate candidates via GitHub REST; classifies with `decide()` (`openai/gpt-6-luna-decisions`); applies validated labels; caps clarification at 2 human reply rounds.
-   - `duplicate` -> return duplicate candidates and stop.
-   - `clarify` -> invoke `classifier` (`openai/gpt-6.1-terra-fast`) and return questions so the root agent posts a single clarification comment on the issue thread.
-   - `answer` -> return summary and stop.
-   - `pipeline` -> continue.
 3. **`researcher` (optional):** Runs `anthropic/claude-opus-5.5` when `triage.needs_research` is true.
-4. **`analyst`:** Read-only checkout (`openai/gpt-6.1-terra-fast`) producing an implementation plan and pinned acceptance criteria.
-5. **Deterministic review loop (max 3 passes):**
-   - `implementer` (`google/gemini-4-neon`): implements, runs checks, and pushes signed commits strictly to the pinned `factory/*` branch.
-   - `verifyPushedDiff`: server-side diff gate verifying `headSha`, file/line caps, protected paths, and secret patterns.
-   - `reviewer` (`openai/gpt-6.1-sol-fast`, different vendor, read-only): inspects the real pushed diff, boots UI routes on localhost inside its deny-all sandbox with `@agent-browser/eve` Chromium, uploads PNG screenshots via app runtime, and returns a structured verdict pinned to `reviewed_sha`.
+4. **`analyst`:** Read-only checkout (`openai/gpt-6.1-terra-fast`) producing an implementation plan and acceptance criteria verifiable inside an offline headless Linux sandbox.
+5. **Deterministic review loop (max 3 passes):** `implementer` (`google/gemini-4-neon`, offline CLI only) -> `verifyPushedDiff` -> `reviewer` (`openai/gpt-6.1-sol-fast`, cross-vendor, read-only + localhost Chromium screenshots).
 6. **`publishDraftPr`:** Opens an idempotent signed draft pull request (`draft: true`) embedding acceptance criteria, diff summary, inline screenshots, and the `factory-evidence-v1` JSON manifest.
-7. **`finally`:** Releases the Blob lock, clears the branch pin, and retires unattended sessions via `agent/hooks/retire-autonomous.ts`.
-
-## CI-fix path (`mode: "ci_fix"`)
-
-```text
-1. verifyCiFixTarget   Confirm PR is open, draft, bot-authored, factory/* head, matching failing SHA
-2. claimCiFixAttempt   Atomically increment Blob attempt counter (hard cap: 2)
-3. diagnoseCiChecks    Fetch failing checks and logs via GitHub REST API, classify with decide()
-   +-- non-code failure -> report cause and stop
-4. Single pass         implementer -> verifyDiff -> reviewer -> report result (no new PR)
-```
+7. **Issue-close cancellation (`isIssueStillOpen`):** Checked before `researcher`, `analyst`, each `implementer` pass, `reviewer`, and `publishDraftPr`. If the issue closes mid-run, the workflow writes `status: "cancelled"` and exits cleanly through `finally`.
+8. **`finally`:** Releases the Blob lock, clears the branch pin, and retires unattended sessions via `agent/hooks/retire-autonomous.ts`.

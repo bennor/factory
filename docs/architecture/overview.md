@@ -4,7 +4,7 @@ This factory turns labelled GitHub issues across an explicit allowlist of reposi
 
 ## Service topology and trust zones
 
-Both the Eve agent (`agent/`) and the read-only Next.js 16 dashboard (`apps/web/`) deploy together as one Vercel Services project (`vercel.ts` via `withEve`).
+Both the Eve agent (`agent/`) and the operational Next.js 16 dashboard (`apps/web/`) deploy together as one Vercel Services project (`vercel.ts` via `withEve`).
 
 ```text
 GitHub Webhooks (/eve/v1/github)             Operators (Vercel Passport)
