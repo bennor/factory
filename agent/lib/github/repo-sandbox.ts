@@ -113,22 +113,53 @@ export async function resolveStationRepo(
   return pinnedRepoSpec(pin) ?? DEFAULT_FACTORY_REPO;
 }
 
+const inFlightInit = new Map<string, Promise<void>>();
+
 /**
- * Two-phase station sandbox initialization:
+ * Two-phase station sandbox initialization (concurrency-safe and idempotent):
  *
- * Phase 1 (init): configure git identity, block package install scripts, clone
- * the allowlisted target repository under a single-command `repo-read` lease,
- * restore registry allowlist for `FACTORY_SETUP_COMMAND`, and copy trusted
- * base-branch `AGENTS.md`/`CLAUDE.md` to `/workspace/` for `eve/extensions/code`.
+ * Phase 1 (init): deduplicate concurrent calls against the same sandbox, skip
+ * re-cloning if `/workspace/.factory-initialized` and `/workspace/repo/.git`
+ * already exist, otherwise configure git identity, block package install
+ * scripts, clear any partial `/workspace/repo`, clone the allowlisted target
+ * repository under a single-command `repo-read` lease, restore registry
+ * allowlist for `FACTORY_SETUP_COMMAND`, copy trusted base-branch
+ * `AGENTS.md`/`CLAUDE.md` to `/workspace/`, and write the sentinel marker.
  *
  * Phase 2 (execution): immediately drop the sandbox network policy to
  * `deny-all` (`postInitPolicy()`) before returning control to the station LLM.
  */
-export async function factoryInit(
+export function factoryInit(
   sandbox: VercelSandboxSession,
   lease: LeaseDependencies = {},
   repo: RepoSpec = DEFAULT_FACTORY_REPO
 ): Promise<void> {
+  const key = sandbox.name || "__default__";
+  const existing = inFlightInit.get(key);
+  if (existing) {
+    return existing;
+  }
+  const task = runFactoryInit(sandbox, lease, repo).finally(() => {
+    inFlightInit.delete(key);
+  });
+  inFlightInit.set(key, task);
+  return task;
+}
+
+async function runFactoryInit(
+  sandbox: VercelSandboxSession,
+  lease: LeaseDependencies,
+  repo: RepoSpec
+): Promise<void> {
+  const check = await sandbox.run({
+    command:
+      "if [ -f /workspace/.factory-initialized ] && [ -d /workspace/repo/.git ]; then echo FACTORY_READY; fi",
+  });
+  if (check.exitCode === 0 && check.stdout.includes("FACTORY_READY")) {
+    await sandbox.setNetworkPolicy(postInitPolicy());
+    return;
+  }
+
   const identity = await gitIdentity();
   await runOrThrow(
     sandbox,
@@ -190,6 +221,10 @@ export async function factoryInit(
       });
     }
   }
+
+  await sandbox.run({
+    command: "touch /workspace/.factory-initialized",
+  });
 
   // Phase 2: lock sandbox offline before handing control to the station LLM.
   await sandbox.setNetworkPolicy(postInitPolicy());

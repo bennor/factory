@@ -120,6 +120,7 @@ describe("factoryInit: a station's checkout", () => {
           : `policy:${step.policy === "allow-all" ? "open" : "lease"}`
       )
     ).toEqual([
+      "if [",
       "git config",
       "policy:lease",
       CLONE,
@@ -127,28 +128,29 @@ describe("factoryInit: a station's checkout", () => {
       "if [",
       "policy:open",
       "cd repo",
+      "touch /workspace/.factory-initialized",
       "policy:open",
     ]);
     expect(CLONE).toBe("/usr/bin/git clone");
     // Without the safe.directory entries every git command in the session
     // dies on "dubious ownership": the checkout belongs to the builder uid.
-    expect(steps[0]?.kind === "run" && steps[0].command).toBe(
+    expect(steps[1]?.kind === "run" && steps[1].command).toBe(
       `git config --global --add safe.directory /workspace && git config --global --add safe.directory /workspace/repo && git config --global user.name "foreman[bot]" && git config --global user.email "foreman[bot]@users.noreply.github.com" && ${INSTALL_SCRIPTS_OFF_COMMAND} && rm -rf /workspace/repo`
     );
-    expect(steps[1]).toEqual({
+    expect(steps[2]).toEqual({
       kind: "policy",
       policy: leasePolicy("git", TOKEN, "factory-init"),
     });
     // The shallow clone, then the refspec that lets a station check out a
     // branch it fetched later.
-    expect(steps[2]?.kind === "run" && steps[2].command).toBe(
+    expect(steps[3]?.kind === "run" && steps[3].command).toBe(
       "/usr/bin/git clone --depth 50 https://github.com/acme/widgets.git repo && /usr/bin/git -C repo config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
     );
     expect(cloneCommand("https://github.com/acme/widgets.git")).toBe(
-      steps[2]?.kind === "run" ? steps[2].command : ""
+      steps[3]?.kind === "run" ? steps[3].command : ""
     );
     // git's own lookups stay in the image's directories, past the wrappers.
-    expect(steps[2]?.kind === "run" && steps[2].env?.PATH).toBe(
+    expect(steps[3]?.kind === "run" && steps[3].env?.PATH).toBe(
       "/usr/bin:/bin"
     );
     expect(requests[0]).toEqual([
@@ -163,8 +165,10 @@ describe("factoryInit: a station's checkout", () => {
     vi.stubEnv("GITHUB_APP_SLUG", "");
     const { sandbox, steps } = fakeSandbox();
     await factoryInit(sandbox, lease().dependencies);
-    const [first] = steps;
-    return first?.kind === "run" ? first.command : "";
+    const identity = steps.find(
+      (step) => step.kind === "run" && step.command.startsWith("git config")
+    );
+    return identity?.kind === "run" ? identity.command : "";
   };
 
   test("the commit email is the bot's name in lower case", async () => {
@@ -231,7 +235,7 @@ describe("factoryInit: a station's checkout", () => {
       command.includes(INSTALL_SCRIPTS_OFF_COMMAND)
     );
     const setup = commands.indexOf("cd repo && pnpm install");
-    expect(settings).toBe(0);
+    expect(settings).toBe(1);
     expect(setup).toBeGreaterThan(settings);
   });
 
@@ -243,16 +247,42 @@ describe("factoryInit: a station's checkout", () => {
       step.kind === "run" ? [step.command] : []
     );
     expect(commands.join("\n")).not.toContain("ignore-scripts");
-    expect(commands[0]).toMatch(
+    expect(commands[1]).toMatch(
       /user\.email "[^"]+" && rm -rf \/workspace\/repo$/
     );
   });
 
-  test("without a setup command, only git config, clone, and base AGENTS.md copy run", async () => {
+  test("without a setup command, only sentinel check, git config, clone, base AGENTS.md copy, and sentinel touch run", async () => {
     const { sandbox, steps } = fakeSandbox();
     await factoryInit(sandbox, lease().dependencies);
     expect(steps.at(-1)).toEqual({ kind: "policy", policy: "allow-all" });
-    expect(steps.filter((step) => step.kind === "run")).toHaveLength(3);
+    expect(steps.filter((step) => step.kind === "run")).toHaveLength(5);
+  });
+
+  test("deduplicates concurrent factoryInit calls and skips re-cloning once initialized", async () => {
+    let initialized = false;
+    const { sandbox, steps } = fakeSandbox((command) => {
+      if (command.includes("FACTORY_READY")) {
+        return { exitCode: 0, stdout: initialized ? "FACTORY_READY\n" : "" };
+      }
+      if (command === "touch /workspace/.factory-initialized") {
+        initialized = true;
+      }
+      return { exitCode: 0 };
+    });
+    const deps = lease().dependencies;
+    await Promise.all([
+      factoryInit(sandbox, deps),
+      factoryInit(sandbox, deps),
+      factoryInit(sandbox, deps),
+    ]);
+    // Second sequential call after initialization skips cloning completely.
+    await factoryInit(sandbox, deps);
+    const cloneRuns = steps.filter(
+      (step) =>
+        step.kind === "run" && step.command.includes("/usr/bin/git clone")
+    );
+    expect(cloneRuns).toHaveLength(1);
   });
 
   test("a repository the app cannot see is reported as a missing repository, and the lease still ends", async () => {
