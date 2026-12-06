@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type {
-  RunChecks,
-  RunPreview,
-  RunPullRequest,
-  RunRecord,
-  RunStationEntry,
+import {
+  type RunChecks,
+  type RunPreview,
+  type RunPullRequest,
+  type RunRecord,
+  type RunStationEntry,
+  sortStationRuns,
 } from "../../../agent/lib/factory/run-record.js";
 import type { RunStatusView } from "../../../agent/lib/factory/run-status.js";
 import { MODELS } from "../../../agent/lib/models.js";
@@ -157,13 +158,13 @@ function SubagentRunsSection({
   if (stationRuns.length === 0) {
     return null;
   }
+  const ordered = sortStationRuns(stationRuns);
   return (
     <section className="vbg-custom-panel">
       <div className="vbg-custom-panel-head">
         <h2 className="vbg-custom-panel-title">Subagent runs</h2>
         <span className="vbg-custom-group-count vbg-mono">
-          {stationRuns.length}{" "}
-          {stationRuns.length === 1 ? "subagent" : "subagents"}
+          {ordered.length} {ordered.length === 1 ? "subagent" : "subagents"}
         </span>
       </div>
       <div className="vbg-table-wrap">
@@ -180,7 +181,7 @@ function SubagentRunsSection({
             </tr>
           </thead>
           <tbody>
-            {stationRuns.map((entry) => {
+            {ordered.map((entry) => {
               const model = modelForStation(entry.station, entry.model);
               return (
                 <tr key={entry.sessionId}>

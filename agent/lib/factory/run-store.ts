@@ -6,6 +6,7 @@ import {
   type RunRecord,
   type RunRecordPatch,
   type RunStationEntry,
+  sortStationRuns,
 } from "./run-record.js";
 
 /**
@@ -124,7 +125,10 @@ function combineStationEntry(
       : incoming.completedAt,
     model: incoming.model ?? previous.model,
     runUrl: incoming.runUrl ?? previous.runUrl,
-    startedAt: previous.startedAt,
+    startedAt:
+      previous.startedAt.localeCompare(incoming.startedAt) <= 0
+        ? previous.startedAt
+        : incoming.startedAt,
     status: done ? "completed" : "running",
   };
 }
@@ -182,11 +186,7 @@ export async function listStationRuns(
   }
   if (!useBlobStorage()) {
     const bucket = memoryStations.get(runId);
-    return bucket
-      ? [...bucket.values()].sort((a, b) =>
-          a.startedAt.localeCompare(b.startedAt)
-        )
-      : [];
+    return bucket ? sortStationRuns([...bucket.values()]) : [];
   }
 
   try {
@@ -214,9 +214,9 @@ export async function listStationRuns(
           }
         })
     );
-    return loaded
-      .filter((item): item is RunStationEntry => item !== null)
-      .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    return sortStationRuns(
+      loaded.filter((item): item is RunStationEntry => item !== null)
+    );
   } catch {
     return [];
   }

@@ -261,6 +261,21 @@ export function newRunRecord(params: {
   };
 }
 
+function earliestIso(a: string, b: string): string {
+  return a.localeCompare(b) <= 0 ? a : b;
+}
+
+/** Order subagent runs strictly chronologically by start time, then ULID session id. */
+export function sortStationRuns(
+  entries: readonly RunStationEntry[]
+): readonly RunStationEntry[] {
+  return [...entries].sort(
+    (a, b) =>
+      a.startedAt.localeCompare(b.startedAt) ||
+      a.sessionId.localeCompare(b.sessionId)
+  );
+}
+
 /** Upsert a child station run entry keyed by its Eve session id (monotonic: completed never reverts to running). */
 export function mergeStationRun(
   existing: readonly RunStationEntry[],
@@ -270,11 +285,11 @@ export function mergeStationRun(
     (item) => item.sessionId === entry.sessionId
   );
   if (index === -1) {
-    return [...existing, entry];
+    return sortStationRuns([...existing, entry]);
   }
   const previous = existing[index];
   if (!previous) {
-    return [...existing, entry];
+    return sortStationRuns([...existing, entry]);
   }
   const completed =
     previous.status === "completed" || entry.status === "completed";
@@ -286,13 +301,17 @@ export function mergeStationRun(
       : entry.completedAt,
     model: entry.model ?? previous.model,
     runUrl: entry.runUrl ?? previous.runUrl,
-    startedAt: previous.startedAt,
+    startedAt: earliestIso(previous.startedAt, entry.startedAt),
     status: completed ? "completed" : "running",
   };
-  return [...existing.slice(0, index), merged, ...existing.slice(index + 1)];
+  return sortStationRuns([
+    ...existing.slice(0, index),
+    merged,
+    ...existing.slice(index + 1),
+  ]);
 }
 
-/** Merge multiple station run lists monotonically, sorted by start time. */
+/** Merge multiple station run lists monotonically, sorted in exact execution order. */
 export function mergeStationRunLists(
   base: readonly RunStationEntry[],
   incoming: readonly RunStationEntry[]
@@ -301,7 +320,7 @@ export function mergeStationRunLists(
   for (const entry of incoming) {
     acc = mergeStationRun(acc, entry);
   }
-  return [...acc].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  return sortStationRuns(acc);
 }
 
 function markStationCompleted(

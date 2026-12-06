@@ -173,6 +173,11 @@ describe("run-record and run-store", () => {
     expect(
       merged?.stationRuns?.find((s) => s.station === "reviewer")?.model
     ).toBe("openai/gpt-6.1-sol-fast");
+    expect(merged?.stationRuns?.map((s) => s.station)).toEqual([
+      "analyst",
+      "implementer",
+      "reviewer",
+    ]);
   });
 
   test("rejects traversal run ids", () => {
