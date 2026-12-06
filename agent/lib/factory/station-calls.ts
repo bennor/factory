@@ -15,19 +15,28 @@ import {
   buildResearcherMessage,
   buildReviewerMessage,
 } from "./prompts/handoff.js";
+import {
+  analystPatch,
+  classifierPatch,
+  implementerPatch,
+  researchPatch,
+} from "./run-patches.js";
+import { recordRunUpdate } from "./steps/record-run.js";
 import type {
   AnalystOutput,
   ClassifierOutput,
   DiffGateResult,
+  FactoryWorkflowOutcome,
   ImplementerOutput,
   ResearcherOutput,
   ReviewerOutput,
-  TriageStageResult,
 } from "./types.js";
+import { ensureIssueOpen, type IssueRunContext } from "./workflow-guards.js";
 
 /**
- * Typed `"use workflow"` wrappers around `ctx.agent(...).send(...)` and schema
- * extraction so `agent/tools/factory.ts` reads purely as pipeline control flow.
+ * Typed `"use workflow"` station runners combining `ensureIssueOpen`,
+ * `ctx.agent(...).send(...)`, schema extraction, and `recordRunUpdate` so
+ * `agent/tools/factory.ts` reads purely as top-level pipeline control flow.
  */
 
 export interface FactoryWorkflowContext {
@@ -35,108 +44,148 @@ export interface FactoryWorkflowContext {
   readonly agent: (name: string, options?: AgentSessionOptions) => AgentSession;
 }
 
-export async function callClassifier(
+export async function runClarify(
   ctx: FactoryWorkflowContext,
-  repo: string,
-  issueNumber: number,
-  triageStage: TriageStageResult
-): Promise<ClassifierOutput> {
+  run: IssueRunContext
+): Promise<FactoryWorkflowOutcome> {
   "use workflow";
 
   const res = await ctx
     .agent("classifier")
-    .send(buildClassifierMessage(repo, issueNumber, triageStage), {
+    .send(buildClassifierMessage(run.repo, run.issueNumber, run.triageStage), {
       outputSchema: CLASSIFIER_OUTPUT_SCHEMA,
       signal: ctx.abortSignal,
     });
-  return stationOutput("classifier", await res.result()) as ClassifierOutput;
+  const cls = stationOutput(
+    "classifier",
+    await res.result()
+  ) as ClassifierOutput;
+  await recordRunUpdate(run.runId, classifierPatch(cls));
+  return {
+    outcome: "needs_clarification",
+    questions: cls.questions,
+    repo: run.repo,
+    targetId: run.issueNumber,
+  };
 }
 
-export async function callResearcher(
+export async function runResearcher(
   ctx: FactoryWorkflowContext,
-  repo: string,
-  issueNumber: number,
-  triageStage: TriageStageResult,
-  packageReport: PackageLookupReport | null
+  run: IssueRunContext,
+  packages: PackageLookupReport | null
 ): Promise<ResearcherOutput> {
   "use workflow";
 
+  await ensureIssueOpen(run);
   const res = await ctx
     .agent("researcher")
     .send(
-      buildResearcherMessage(repo, issueNumber, triageStage, packageReport),
+      buildResearcherMessage(
+        run.repo,
+        run.issueNumber,
+        run.triageStage,
+        packages
+      ),
       { outputSchema: RESEARCHER_OUTPUT_SCHEMA, signal: ctx.abortSignal }
     );
-  return stationOutput("researcher", await res.result()) as ResearcherOutput;
+  const research = stationOutput(
+    "researcher",
+    await res.result()
+  ) as ResearcherOutput;
+  await recordRunUpdate(run.runId, researchPatch(research));
+  return research;
 }
 
-export async function callAnalyst(
+export async function runAnalyst(
   ctx: FactoryWorkflowContext,
-  repo: string,
-  issueNumber: number,
-  triageStage: TriageStageResult,
+  run: IssueRunContext,
   research: ResearcherOutput | null,
-  packageReport: PackageLookupReport | null
+  packages: PackageLookupReport | null
 ): Promise<AnalystOutput> {
   "use workflow";
 
+  await ensureIssueOpen(run);
   const res = await ctx
     .agent("analyst")
     .send(
       buildAnalystMessage(
-        repo,
-        issueNumber,
-        triageStage,
+        run.repo,
+        run.issueNumber,
+        run.triageStage,
         research,
-        packageReport
+        packages
       ),
       { outputSchema: ANALYST_OUTPUT_SCHEMA, signal: ctx.abortSignal }
     );
-  return stationOutput("analyst", await res.result()) as AnalystOutput;
+  const analyst = stationOutput("analyst", await res.result()) as AnalystOutput;
+  await recordRunUpdate(run.runId, analystPatch(analyst));
+  return analyst;
 }
 
-export async function callImplementer(
+export async function runImplementer(
   ctx: FactoryWorkflowContext,
+  run: IssueRunContext,
   params: {
     readonly analyst: AnalystOutput;
-    readonly baseBranch: string;
     readonly branch: string;
-    readonly issueNumber: number;
-    readonly packageReport: PackageLookupReport | null;
+    readonly packages: PackageLookupReport | null;
     readonly pass: number;
     readonly priorFindings: readonly string[];
-    readonly repo: string;
-    readonly triageStage: TriageStageResult;
   }
 ): Promise<ImplementerOutput> {
   "use workflow";
 
-  const res = await ctx
-    .agent("implementer")
-    .send(buildImplementerMessage(params), {
-      outputSchema: IMPLEMENTER_OUTPUT_SCHEMA,
-      signal: ctx.abortSignal,
-    });
-  return stationOutput("implementer", await res.result()) as ImplementerOutput;
+  await ensureIssueOpen(run);
+  await recordRunUpdate(run.runId, {
+    passes: params.pass,
+    stage: "implementer",
+  });
+  const res = await ctx.agent("implementer").send(
+    buildImplementerMessage({
+      analyst: params.analyst,
+      baseBranch: run.baseBranch,
+      branch: params.branch,
+      issueNumber: run.issueNumber,
+      packageReport: params.packages,
+      pass: params.pass,
+      priorFindings: params.priorFindings,
+      repo: run.repo,
+      triageStage: run.triageStage,
+    }),
+    { outputSchema: IMPLEMENTER_OUTPUT_SCHEMA, signal: ctx.abortSignal }
+  );
+  const impl = stationOutput(
+    "implementer",
+    await res.result()
+  ) as ImplementerOutput;
+  await recordRunUpdate(run.runId, implementerPatch(impl, params.pass));
+  return impl;
 }
 
-export async function callReviewer(
+export async function runReviewer(
   ctx: FactoryWorkflowContext,
+  run: IssueRunContext,
   params: {
     readonly analyst: AnalystOutput;
-    readonly baseBranch: string;
     readonly branch: string;
-    readonly diffGate: DiffGateResult;
-    readonly implementer: ImplementerOutput;
-    readonly issueNumber: number;
-    readonly repo: string;
+    readonly diff: DiffGateResult;
+    readonly impl: ImplementerOutput;
   }
 ): Promise<ReviewerOutput> {
   "use workflow";
 
-  const res = await ctx.agent("reviewer").send(buildReviewerMessage(params), {
-    outputSchema: REVIEWER_OUTPUT_SCHEMA,
-    signal: ctx.abortSignal,
-  });
+  await ensureIssueOpen(run);
+  const res = await ctx.agent("reviewer").send(
+    buildReviewerMessage({
+      analyst: params.analyst,
+      baseBranch: run.baseBranch,
+      branch: params.branch,
+      diffGate: params.diff,
+      implementer: params.impl,
+      issueNumber: run.issueNumber,
+      repo: run.repo,
+    }),
+    { outputSchema: REVIEWER_OUTPUT_SCHEMA, signal: ctx.abortSignal }
+  );
   return stationOutput("reviewer", await res.result()) as ReviewerOutput;
 }

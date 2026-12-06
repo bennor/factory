@@ -2,46 +2,27 @@ import { defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
 import { runCiFixWorkflow } from "../lib/factory/ci-fix-flow.js";
 import {
-  analystPatch,
-  changesRequestedPatch,
-  classifierPatch,
-  completedPatch,
-  diffGatePatch,
-  exhaustedPatch,
-  implementerPatch,
-  nextReviewFindings,
-  publishPatch,
-  rejectPatch,
-  researchPatch,
-  triagePatch,
-} from "../lib/factory/run-patches.js";
-import {
-  callAnalyst,
-  callClassifier,
-  callImplementer,
-  callResearcher,
-  callReviewer,
+  runAnalyst,
+  runClarify,
+  runImplementer,
+  runResearcher,
+  runReviewer,
 } from "../lib/factory/station-calls.js";
-import {
-  bindTarget,
-  updatePinnedBranch,
-} from "../lib/factory/steps/bind-target.js";
+import { bindTarget } from "../lib/factory/steps/bind-target.js";
 import { cleanupRun } from "../lib/factory/steps/cleanup.js";
-import { publishDraftPr } from "../lib/factory/steps/publish-pr.js";
+import type { FactoryWorkflowOutcome } from "../lib/factory/types.js";
 import {
-  recordRunUpdate,
-  startRunRecord,
-} from "../lib/factory/steps/record-run.js";
-import { runIssueTriage } from "../lib/factory/steps/run-triage.js";
-import { verifyPushedDiff } from "../lib/factory/steps/verify-diff.js";
-import type {
-  FactoryWorkflowOutcome,
-  ResearcherOutput,
-} from "../lib/factory/types.js";
-import {
-  ensureIssueOpen,
+  finishAnswer,
+  finishDuplicate,
+  finishExhausted,
+  finishRejected,
   mapCancelledError,
+  pinFeatureBranch,
+  recordChangesRequested,
+  runDiffGate,
   runPackageLookup,
+  runPublishDraftPr,
+  startIssueRun,
 } from "../lib/factory/workflow-guards.js";
 
 const MAX_IMPLEMENTER_PASSES = 3;
@@ -60,11 +41,12 @@ export default defineWorkflowTool({
         input.mode === "ci_fix" ? input.pullRequestNumber : input.issueNumber,
       rootSessionId: ctx.session.id,
     });
-    const repo = target.repo.fullName;
-    const { baseBranch, rootSessionId, targetId } = target;
-
     if (!target.lockAcquired) {
-      return { outcome: "already_in_progress", repo, targetId };
+      return {
+        outcome: "already_in_progress",
+        repo: target.repo.fullName,
+        targetId: target.targetId,
+      };
     }
 
     try {
@@ -75,184 +57,81 @@ export default defineWorkflowTool({
         return {
           existingPrUrl: target.existingPrUrl,
           outcome: "existing_draft_pr",
-          repo,
-          targetId,
+          repo: target.repo.fullName,
+          targetId: target.targetId,
         };
       }
 
-      const triageStage = await runIssueTriage(repo, targetId);
-      const { issueTitle, triage } = triageStage;
-      const runId = await startRunRecord({
-        baseBranch,
-        branch: target.branch,
-        issueNumber: targetId,
-        issueTitle,
-        mode: "issue",
-        repo,
-        sessionId: rootSessionId,
-      });
-      await recordRunUpdate(runId, triagePatch(triage));
-
+      const { run, triage } = await startIssueRun(target);
       if (triage.lane === "duplicate") {
-        await recordRunUpdate(runId, completedPatch());
-        return {
-          duplicates: triage.duplicates,
-          outcome: "duplicate",
-          repo,
-          targetId,
-        };
+        return await finishDuplicate(run, triage.duplicates);
       }
       if (triage.lane === "answer") {
-        await recordRunUpdate(runId, completedPatch());
-        return { outcome: "answer", repo, summary: issueTitle, targetId };
+        return await finishAnswer(run);
       }
       if (triage.lane === "clarify") {
-        const cls = await callClassifier(ctx, repo, targetId, triageStage);
-        await recordRunUpdate(runId, classifierPatch(cls));
-        return {
-          outcome: "needs_clarification",
-          questions: cls.questions,
-          repo,
-          targetId,
-        };
+        return await runClarify(ctx, run);
       }
 
-      const branch = await updatePinnedBranch(
-        rootSessionId,
-        repo,
-        triage.type,
-        targetId,
-        issueTitle
-      );
-      await recordRunUpdate(runId, { branch, stage: "analyst" });
-
-      const packageReport = triage.needs_package_lookup
-        ? await runPackageLookup(runId, repo, baseBranch)
+      const branch = await pinFeatureBranch(run, triage.type);
+      const packages = triage.needs_package_lookup
+        ? await runPackageLookup(run)
         : null;
-
-      let research: ResearcherOutput | null = null;
-      if (triage.needs_research) {
-        await ensureIssueOpen(runId, repo, targetId);
-        research = await callResearcher(
-          ctx,
-          repo,
-          targetId,
-          triageStage,
-          packageReport
-        );
-        await recordRunUpdate(runId, researchPatch(research));
-      }
-
-      await ensureIssueOpen(runId, repo, targetId);
-      const analyst = await callAnalyst(
-        ctx,
-        repo,
-        targetId,
-        triageStage,
-        research,
-        packageReport
-      );
-      await recordRunUpdate(runId, analystPatch(analyst));
+      const research = triage.needs_research
+        ? await runResearcher(ctx, run, packages)
+        : null;
+      const analyst = await runAnalyst(ctx, run, research, packages);
 
       let priorFindings: readonly string[] = [];
       for (let pass = 1; pass <= MAX_IMPLEMENTER_PASSES; pass += 1) {
         // biome-ignore lint/performance/noAwaitInLoops: each revision pass depends on findings from the previous pass
-        await ensureIssueOpen(runId, repo, targetId);
-        await recordRunUpdate(runId, { passes: pass, stage: "implementer" });
-
-        const impl = await callImplementer(ctx, {
+        const impl = await runImplementer(ctx, run, {
           analyst,
-          baseBranch,
           branch,
-          issueNumber: targetId,
-          packageReport,
+          packages,
           pass,
           priorFindings,
-          repo,
-          triageStage,
         });
-        await recordRunUpdate(runId, implementerPatch(impl, pass));
-
-        const diffGate = await verifyPushedDiff(repo, baseBranch, branch);
-        await recordRunUpdate(runId, diffGatePatch(diffGate, pass));
-        if (!diffGate.ok) {
-          priorFindings = diffGate.violations;
+        const diff = await runDiffGate(run, branch, pass);
+        if (!diff.ok) {
+          priorFindings = diff.violations;
           continue;
         }
 
-        await ensureIssueOpen(runId, repo, targetId);
-        const review = await callReviewer(ctx, {
+        const review = await runReviewer(ctx, run, {
           analyst,
-          baseBranch,
           branch,
-          diffGate,
-          implementer: impl,
-          issueNumber: targetId,
-          repo,
+          diff,
+          impl,
         });
-
         if (
           review.verdict === "approve" &&
-          review.reviewed_sha === diffGate.headSha
+          review.reviewed_sha === diff.headSha
         ) {
-          await ensureIssueOpen(runId, repo, targetId);
-          const published = await publishDraftPr({
+          return await runPublishDraftPr(run, {
             analyst,
-            baseBranch,
             branch,
-            diffGate,
-            implementer: impl,
-            issueNumber: targetId,
-            issueTitle,
-            repoFullName: repo,
-            reviewer: review,
-            rootSessionId,
+            diff,
+            impl,
+            pass,
+            review,
           });
-          await recordRunUpdate(
-            runId,
-            publishPatch({
-              headSha: diffGate.headSha,
-              issueTitle,
-              pass,
-              published,
-              review,
-            })
-          );
-          return {
-            outcome: "draft_pr_created",
-            prNumber: published.prNumber,
-            prUrl: published.prUrl,
-            repo,
-            reviewedSha: review.reviewed_sha,
-            screenshotsCount: review.screenshots.length,
-            targetId,
-          };
         }
-
         if (review.verdict === "reject") {
-          await recordRunUpdate(
-            runId,
-            rejectPatch(review, diffGate.headSha, pass)
-          );
-          return {
-            findings: review.blocking_findings,
-            outcome: "rejected",
-            repo,
-            targetId,
-          };
+          return await finishRejected(run, review, diff.headSha, pass);
         }
 
-        priorFindings = nextReviewFindings(review, diffGate.headSha);
-        await recordRunUpdate(
-          runId,
-          changesRequestedPatch(review, diffGate.headSha, pass, priorFindings)
+        priorFindings = await recordChangesRequested(
+          run,
+          review,
+          diff.headSha,
+          pass
         );
       }
 
-      await recordRunUpdate(runId, exhaustedPatch(priorFindings));
-      return { findings: priorFindings, outcome: "exhausted", repo, targetId };
+      return await finishExhausted(run, priorFindings);
     } catch (error) {
-      return mapCancelledError(error, repo, targetId);
+      return mapCancelledError(error, target);
     } finally {
       await cleanupRun(target);
     }
