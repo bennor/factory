@@ -249,6 +249,12 @@ export default defineWorkflowTool({
         await analystRes.result()
       ) as AnalystOutput;
       await recordRunUpdate(runId, {
+        analysis: {
+          acceptanceCriteria: analyst.acceptance_criteria,
+          affectedSurface: analyst.affected_surface,
+          approach: analyst.approach,
+          plan: analyst.plan,
+        },
         appendEvent: {
           at: new Date().toISOString(),
           detail: `Plan ready (${analyst.acceptance_criteria.length} acceptance criteria)`,
@@ -281,6 +287,21 @@ export default defineWorkflowTool({
           "implementer",
           await implRes.result()
         ) as ImplementerOutput;
+        await recordRunUpdate(runId, {
+          appendEvent: {
+            at: new Date().toISOString(),
+            detail: `Implementer pass ${pass} finished (${impl.change_summary.length} file changes)`,
+            stage: "implementer",
+          },
+          implementation: {
+            changes: impl.change_summary,
+            pass,
+            pushed: impl.pushed,
+            verification: impl.verification,
+          },
+          passes: pass,
+          stage: "diff_gate",
+        });
 
         const diffGate = await verifyPushedDiff(
           target.repo.fullName,

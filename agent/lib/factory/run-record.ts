@@ -108,7 +108,37 @@ export interface RunStageEvent {
   readonly stage: RunStage;
 }
 
+export interface RunStationEntry {
+  readonly completedAt: string | null;
+  readonly runUrl: string | null;
+  readonly sessionId: string;
+  readonly startedAt: string;
+  readonly station: string;
+  readonly status: "running" | "completed";
+}
+
+export interface RunAnalysisInfo {
+  readonly acceptanceCriteria: readonly string[];
+  readonly affectedSurface: readonly string[];
+  readonly approach: string;
+  readonly plan: readonly string[];
+}
+
+export interface RunImplementationInfo {
+  readonly changes: readonly {
+    readonly change: string;
+    readonly path: string;
+  }[];
+  readonly pass: number;
+  readonly pushed: boolean;
+  readonly verification: readonly {
+    readonly command: string;
+    readonly result: string;
+  }[];
+}
+
 export interface RunRecord {
+  readonly analysis?: RunAnalysisInfo | null;
   readonly baseBranch: string;
   readonly branch: string;
   readonly checks: RunChecks | null;
@@ -117,6 +147,7 @@ export interface RunRecord {
   readonly error: string | null;
   readonly events: readonly RunStageEvent[];
   readonly id: string;
+  readonly implementation?: RunImplementationInfo | null;
   readonly issueNumber: number;
   readonly issueTitle: string;
   readonly issueUrl: string;
@@ -131,6 +162,7 @@ export interface RunRecord {
   readonly sessionId: string;
   readonly stage: RunStage;
   readonly startedAt: string;
+  readonly stationRuns?: readonly RunStationEntry[];
   readonly status: RunStatus;
   readonly triage: RunTriageInfo | null;
   readonly updatedAt: string;
@@ -144,6 +176,7 @@ export type RunRecordPatch = Partial<
   >
 > & {
   readonly appendEvent?: RunStageEvent;
+  readonly upsertStationRun?: RunStationEntry;
 };
 
 const SAFE_RUN_ID = /^[A-Za-z0-9_-]{6,96}$/;
@@ -169,6 +202,7 @@ export function newRunRecord(params: {
   const now = params.now ?? new Date().toISOString();
   const pathSegment = params.mode === "ci_fix" ? "pull" : "issues";
   return {
+    analysis: null,
     baseBranch: params.baseBranch,
     branch: params.branch,
     checks: null,
@@ -179,6 +213,7 @@ export function newRunRecord(params: {
       { at: now, detail: "Bound target and acquired lock", stage: "bind" },
     ],
     id: params.id,
+    implementation: null,
     issueNumber: params.issueNumber,
     issueTitle: params.issueTitle,
     issueUrl: `https://github.com/${params.repo}/${pathSegment}/${params.issueNumber}`,
@@ -193,11 +228,36 @@ export function newRunRecord(params: {
     sessionId: params.sessionId,
     stage: "bind",
     startedAt: now,
+    stationRuns: [],
     status: "running",
     triage: null,
     updatedAt: now,
     version: RUN_RECORD_VERSION,
   };
+}
+
+/** Upsert a child station run entry keyed by its Eve session id. */
+export function mergeStationRun(
+  existing: readonly RunStationEntry[],
+  entry: RunStationEntry
+): readonly RunStationEntry[] {
+  const index = existing.findIndex(
+    (item) => item.sessionId === entry.sessionId
+  );
+  if (index === -1) {
+    return [...existing, entry];
+  }
+  const previous = existing[index];
+  if (!previous) {
+    return [...existing, entry];
+  }
+  const merged: RunStationEntry = {
+    ...previous,
+    ...entry,
+    runUrl: entry.runUrl ?? previous.runUrl,
+    startedAt: previous.startedAt,
+  };
+  return [...existing.slice(0, index), merged, ...existing.slice(index + 1)];
 }
 
 /** Merge a patch into an existing run record without losing prior events. */
@@ -206,11 +266,15 @@ export function applyRunPatch(
   patch: RunRecordPatch,
   now: string = new Date().toISOString()
 ): RunRecord {
-  const { appendEvent, ...rest } = patch;
+  const { appendEvent, upsertStationRun, ...rest } = patch;
+  const stationRuns = upsertStationRun
+    ? mergeStationRun(existing.stationRuns ?? [], upsertStationRun)
+    : (rest.stationRuns ?? existing.stationRuns ?? []);
   return {
     ...existing,
     ...rest,
     events: appendEvent ? [...existing.events, appendEvent] : existing.events,
+    stationRuns,
     updatedAt: now,
   };
 }

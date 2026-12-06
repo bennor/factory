@@ -1,7 +1,7 @@
 import { getWorkflowMetadata } from "eve/workflow";
 import { newRunRecord, type RunRecordPatch } from "../run-record.js";
 import { dashboardRunUrl } from "../run-status.js";
-import { patchRun, writeRun } from "../run-store.js";
+import { patchRun, writeRun, writeSessionRunIndex } from "../run-store.js";
 
 /**
  * Best-effort `"use step"` helpers recording workflow lifecycle events into
@@ -36,7 +36,10 @@ export async function startRunRecord(params: {
       id,
       runUrl,
     });
-    await writeRun(record);
+    await Promise.all([
+      writeRun(record),
+      writeSessionRunIndex(params.sessionId, id),
+    ]);
   } catch (error) {
     console.warn("[factory] Failed to write initial run record:", error);
   }

@@ -13,9 +13,11 @@ import {
  */
 
 export const RUNS_PREFIX = "factory-runs/";
+export const SESSIONS_PREFIX = "factory-sessions/";
 const MAX_LIST_PAGES = 20;
 
 const memoryRuns = new Map<string, RunRecord>();
+const memorySessions = new Map<string, string>();
 
 const useBlobStorage = (): boolean =>
   Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.VERCEL);
@@ -26,6 +28,67 @@ const runKey = (id: string): string => {
   }
   return `${RUNS_PREFIX}${id}.json`;
 };
+
+const sessionIndexKey = (rootSessionId: string): string => {
+  if (!isSafeRunId(rootSessionId)) {
+    throw new Error(`Invalid session id '${rootSessionId}'.`);
+  }
+  return `${SESSIONS_PREFIX}${rootSessionId}.json`;
+};
+
+/** Record the mapping from root Eve session id to workflow run id for child hooks. */
+export async function writeSessionRunIndex(
+  rootSessionId: string,
+  runId: string
+): Promise<void> {
+  if (!(isSafeRunId(rootSessionId) && isSafeRunId(runId))) {
+    return;
+  }
+  memorySessions.set(rootSessionId, runId);
+  if (!useBlobStorage()) {
+    return;
+  }
+  await put(sessionIndexKey(rootSessionId), JSON.stringify({ runId }), {
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: "application/json",
+  });
+}
+
+/** Resolve the workflow run id associated with a root Eve session id. */
+export async function readRunIdForSession(
+  rootSessionId: string
+): Promise<string | null> {
+  if (!isSafeRunId(rootSessionId)) {
+    return null;
+  }
+  const cached = memorySessions.get(rootSessionId);
+  if (cached) {
+    return cached;
+  }
+  if (!useBlobStorage()) {
+    return null;
+  }
+  try {
+    const result = await get(sessionIndexKey(rootSessionId), {
+      access: "private",
+    });
+    if (!result?.stream) {
+      return null;
+    }
+    const parsed = JSON.parse(await new Response(result.stream).text()) as {
+      readonly runId?: string;
+    };
+    if (typeof parsed.runId === "string" && isSafeRunId(parsed.runId)) {
+      memorySessions.set(rootSessionId, parsed.runId);
+      return parsed.runId;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 /** Write or overwrite a complete run record (best-effort safe for callers). */
 export async function writeRun(record: RunRecord): Promise<void> {
@@ -140,4 +203,5 @@ export async function listRuns(limit = 100): Promise<{
 /** Clear in-memory run records (test helper). */
 export function resetRunMemory(): void {
   memoryRuns.clear();
+  memorySessions.clear();
 }

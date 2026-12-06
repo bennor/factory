@@ -16,8 +16,10 @@ import {
   listRuns,
   patchRun,
   readRun,
+  readRunIdForSession,
   resetRunMemory,
   writeRun,
+  writeSessionRunIndex,
 } from "#lib/factory/run-store.js";
 
 describe("run-record and run-store", () => {
@@ -70,6 +72,56 @@ describe("run-record and run-store", () => {
     const listed = await listRuns(10);
     expect(listed.runs.map((r) => r.id)).toEqual([second.id, first.id]);
     expect(applyRunPatch(first, { passes: 2 }).passes).toBe(2);
+  });
+
+  test("indexes root session to run id and upserts child station runs", async () => {
+    const run = newRunRecord({
+      baseBranch: "main",
+      branch: "factory/feat-1-repayment",
+      id: "wrun_01JWORKFLOW00000001",
+      issueNumber: 1,
+      issueTitle: "Add extra repayment calculator field",
+      mode: "issue",
+      now: "2026-12-06T01:00:00.000Z",
+      repo: "bennor/banking-demo-app",
+      runUrl: null,
+      sessionId: "wrun_01JROOTSESSION00001",
+    });
+
+    await writeRun(run);
+    await writeSessionRunIndex(run.sessionId, run.id);
+    expect(await readRunIdForSession(run.sessionId)).toBe(run.id);
+
+    await patchRun(run.id, {
+      upsertStationRun: {
+        completedAt: null,
+        runUrl:
+          "https://vercel.com/vercel-internal-playground/bennor-factory/observability/agent-runs/wrun_01JANALYST000000001",
+        sessionId: "wrun_01JANALYST000000001",
+        startedAt: "2026-12-06T01:00:10.000Z",
+        station: "analyst",
+        status: "running",
+      },
+    });
+    const completed = await patchRun(run.id, {
+      upsertStationRun: {
+        completedAt: "2026-12-06T01:01:00.000Z",
+        runUrl:
+          "https://vercel.com/vercel-internal-playground/bennor-factory/observability/agent-runs/wrun_01JANALYST000000001",
+        sessionId: "wrun_01JANALYST000000001",
+        startedAt: "2026-12-06T01:01:00.000Z",
+        station: "analyst",
+        status: "completed",
+      },
+    });
+
+    expect(completed?.stationRuns).toHaveLength(1);
+    expect(completed?.stationRuns?.[0]).toMatchObject({
+      completedAt: "2026-12-06T01:01:00.000Z",
+      startedAt: "2026-12-06T01:00:10.000Z",
+      station: "analyst",
+      status: "completed",
+    });
   });
 
   test("rejects traversal run ids", () => {
