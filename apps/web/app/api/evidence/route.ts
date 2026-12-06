@@ -1,6 +1,6 @@
 import { get } from "@vercel/blob";
 import { type NextRequest, NextResponse } from "next/server";
-import { getDashboardIdentity } from "../../_lib/auth.js";
+import { getDashboardIdentity } from "../../../lib/auth.js";
 
 const EVIDENCE_PATH_PATTERN = /^\/?evidence\/[A-Za-z0-9._/-]+\.png$/;
 const LEADING_SLASHES = /^\/+/;

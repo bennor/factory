@@ -1,10 +1,10 @@
-import type { RunRecord } from "../../agent/lib/factory/run-record.js";
+import type { RunRecord } from "../../../agent/lib/factory/run-record.js";
 import {
   type RunStatusView,
   resolveRunStatus,
-} from "../../agent/lib/factory/run-status.js";
-import { listRuns, readRun } from "../../agent/lib/factory/run-store.js";
-import { ALLOWED_REPO_LIST } from "../../agent/lib/repos.js";
+} from "../../../agent/lib/factory/run-status.js";
+import { listRuns, readRun } from "../../../agent/lib/factory/run-store.js";
+import { ALLOWED_REPO_LIST } from "../../../agent/lib/repos.js";
 
 /**
  * Dashboard data loader combining private Vercel Blob run records, live

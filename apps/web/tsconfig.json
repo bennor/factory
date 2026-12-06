@@ -11,16 +11,22 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "allowJs": true,
+    "incremental": true,
     "resolveJsonModule": true,
-    "isolatedModules": true,
-    "plugins": [{ "name": "next" }]
+    "isolatedModules": true
   },
   "include": [
-    "next.config.ts",
-    "proxy.ts",
-    "app/**/*.ts",
-    "app/**/*.tsx",
-    "tests/web/**/*.ts"
+    "**/*.ts",
+    "**/*.tsx",
+    "../../tests/web/**/*.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
   ],
-  "exclude": [".next", "node_modules"]
+  "exclude": [".next", "../../node_modules"]
 }

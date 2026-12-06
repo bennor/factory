@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, test } from "vitest";
-import { getDashboardIdentity } from "../../app/_lib/auth.js";
-import { proxy } from "../../proxy.js";
+import { getDashboardIdentity } from "../../apps/web/lib/auth.js";
+import { proxy } from "../../apps/web/proxy.js";
 
 describe("Vercel Passport dashboard guard", () => {
   const originalVercelEnv = process.env.VERCEL_ENV;
