@@ -71,6 +71,12 @@ pnpm run dev:mock  # dashboard with mock sample data
 
 ## Documentation
 
+- Agent and contributor rules: [`AGENTS.md`](AGENTS.md)
 - Engineering standards: [`docs/standards/coding-guidelines.md`](docs/standards/coding-guidelines.md)
-- Architecture contracts: [`docs/architecture/`](docs/architecture/)
+- Architecture overview: [`docs/architecture/overview.md`](docs/architecture/overview.md)
+- Deterministic workflow and diagrams: [`docs/architecture/workflow.md`](docs/architecture/workflow.md)
+- Security model and egress boundaries: [`docs/architecture/security-model.md`](docs/architecture/security-model.md)
+- Web dashboard and Passport auth: [`docs/architecture/dashboard.md`](docs/architecture/dashboard.md)
+- Triggers, observability, and compliance evidence: [`docs/architecture/triggers-and-evidence.md`](docs/architecture/triggers-and-evidence.md)
+- Coding and browser extensions: [`docs/architecture/extensions.md`](docs/architecture/extensions.md)
 - Architecture Decision Records: [`docs/adr/`](docs/adr/)
