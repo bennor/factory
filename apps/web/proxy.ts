@@ -63,6 +63,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
 export const config = {
   matcher: [
-    "/((?!eve/|_eve_internal/|_next/static/|_next/image/|vercel-brand\\.css|favicon\\.ico).*)",
+    "/((?!eve/|_eve_internal/|_next/static/|_next/image/|vercel-brand\\.css|icon\\.svg|favicon\\.ico).*)",
   ],
 };

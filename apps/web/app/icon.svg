@@ -1,0 +1,14 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+  <title>Factory</title>
+  <style>
+  path {
+    fill: #171717;
+  }
+  @media (prefers-color-scheme: dark) {
+    path {
+      fill: #ededed;
+    }
+  }
+  </style>
+  <path d="M2 20V3h4v9l5-4v4l5-4v4l5-4v12H2Z" />
+</svg>

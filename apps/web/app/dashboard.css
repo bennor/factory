@@ -1,5 +1,21 @@
 /* Page-owned layout and status styles built strictly on published --vbg-* tokens. */
 
+.vbg-custom-brand {
+  display: inline-flex;
+  gap: var(--vbg-space-2);
+  align-items: center;
+  font-size: var(--vbg-type-body);
+  font-weight: var(--vbg-weight-semibold);
+  color: var(--vbg-text-primary);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.vbg-custom-brand-mark {
+  display: block;
+  flex-shrink: 0;
+}
+
 .vbg-custom-repos {
   display: flex;
   flex-wrap: wrap;

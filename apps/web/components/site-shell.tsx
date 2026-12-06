@@ -1,9 +1,24 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
+export function FactoryMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="vbg-custom-brand-mark"
+      fill="none"
+      height={20}
+      viewBox="0 0 24 24"
+      width={20}
+    >
+      <path d="M2 20V3h4v9l5-4v4l5-4v4l5-4v12H2Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 /**
- * Exact standalone Vercel document shell from `https://vercel.com/design.md`
- * and `vercel-brand.css`: wordmark header left, at most two sourced fields
- * right, triangle footer left, one quiet line right.
+ * Restrained document shell built on `vercel-brand.css` with the factory
+ * geometric mark in the header and quiet Vercel triangle footer.
  */
 export function SiteShell({
   children,
@@ -21,9 +36,10 @@ export function SiteShell({
       </a>
       <header className="vbg-header">
         <div className="vbg-masthead">
-          <span className="vbg-identity">
-            <span aria-label="Vercel" className="vbg-wordmark" role="img" />
-          </span>
+          <Link className="vbg-custom-brand" href="/">
+            <FactoryMark />
+            <span>Factory</span>
+          </Link>
           <div className="vbg-document-meta">
             <span className="vbg-state">{metaPrimary}</span>
             {metaSecondary ? (
