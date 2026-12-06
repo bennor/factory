@@ -169,6 +169,19 @@ export const postInitPolicy = (): SandboxNetworkPolicy =>
   egressMode() === "open" ? "allow-all" : "deny-all";
 
 /**
+ * Registry-only policy for `implementer`'s `refresh-lockfile` lease: allows
+ * public package registries (and deployer extra domains) with zero GitHub
+ * hosts or credentials, falling back to `basePolicy()` only in open mode.
+ */
+export const registryPolicy = (): SandboxNetworkPolicy => {
+  if (egressMode() === "open") {
+    return basePolicy();
+  }
+  const hosts = [...new Set([...REGISTRY_HOSTS, ...extraDomains()])];
+  return { allow: Object.fromEntries(hosts.map((host) => [host, []])) };
+};
+
+/**
  * Lays one command's credential rules over the base policy.
  *
  * @remarks
