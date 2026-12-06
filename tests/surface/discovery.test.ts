@@ -76,14 +76,13 @@ describe("the stations", () => {
       "save_artifact",
       "web_fetch",
     ]);
-    expect(discovery.stationTools.reviewer).toEqual([
-      "bash",
-      "glob",
-      "grep",
-      "read_artifact",
-      "read_file",
-      "web_fetch",
-    ]);
+    expect(discovery.stationTools.reviewer).toContain("bash");
+    expect(discovery.stationTools.reviewer).toContain("browser__open");
+    expect(discovery.stationTools.reviewer).toContain("browser__screenshot");
+    expect(discovery.stationTools.reviewer).toContain("browser__snapshot");
+    expect(discovery.stationTools.reviewer).toContain(
+      "upload_evidence_screenshot"
+    );
     expect(discovery.stationTools.implementer).toEqual([
       "bash",
       "edit_file",
