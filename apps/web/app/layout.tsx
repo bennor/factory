@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   description:
     "Automated runs from GitHub issue to signed draft pull request, preview deployment, and Agent Runs trace.",
-  title: "Delivery runs",
+  title: "Factory",
 };
 
 export default function RootLayout({

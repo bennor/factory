@@ -50,6 +50,28 @@ const reviewSummary = (review: ReviewerOutput) => ({
   verdict: review.verdict,
 });
 
+const diffGatePatch = (
+  diffGate: Awaited<ReturnType<typeof verifyPushedDiff>>,
+  pass: number
+) => ({
+  appendEvent: {
+    at: new Date().toISOString(),
+    detail: diffGate.ok
+      ? `Diff gate passed (${diffGate.filesChanged} files, ${diffGate.headSha.slice(0, 7)})`
+      : `Diff gate failed (${diffGate.violations.length} violations)`,
+    stage: "diff_gate" as const,
+  },
+  diffGate: {
+    filesChanged: diffGate.filesChanged,
+    headSha: diffGate.headSha,
+    linesChanged: diffGate.linesChanged,
+    passed: diffGate.ok,
+    violations: diffGate.violations,
+  },
+  passes: pass,
+  stage: (diffGate.ok ? "reviewer" : "diff_gate") as "reviewer" | "diff_gate",
+});
+
 const nextFindings = (review: ReviewerOutput, headSha: string) =>
   review.reviewed_sha === headSha
     ? review.blocking_findings
@@ -226,10 +248,22 @@ export default defineWorkflowTool({
         "analyst",
         await analystRes.result()
       ) as AnalystOutput;
+      await recordRunUpdate(runId, {
+        appendEvent: {
+          at: new Date().toISOString(),
+          detail: `Plan ready (${analyst.acceptance_criteria.length} acceptance criteria)`,
+          stage: "analyst",
+        },
+        stage: "implementer",
+      });
 
       let priorFindings: readonly string[] = [];
       for (let pass = 1; pass <= MAX_IMPLEMENTER_PASSES; pass += 1) {
         // biome-ignore lint/performance/noAwaitInLoops: each revision pass depends on findings from the previous pass
+        await recordRunUpdate(runId, {
+          passes: pass,
+          stage: "implementer",
+        });
         const implRes = await ctx.agent("implementer").send(
           buildImplementerMessage({
             analyst,
@@ -253,17 +287,7 @@ export default defineWorkflowTool({
           target.baseBranch,
           branch
         );
-        await recordRunUpdate(runId, {
-          diffGate: {
-            filesChanged: diffGate.filesChanged,
-            headSha: diffGate.headSha,
-            linesChanged: diffGate.linesChanged,
-            passed: diffGate.ok,
-            violations: diffGate.violations,
-          },
-          passes: pass,
-          stage: diffGate.ok ? "reviewer" : "diff_gate",
-        });
+        await recordRunUpdate(runId, diffGatePatch(diffGate, pass));
         if (!diffGate.ok) {
           priorFindings = diffGate.violations;
           continue;
