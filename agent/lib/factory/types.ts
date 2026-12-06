@@ -16,15 +16,18 @@ export interface AnalystOutput {
   readonly approach: string;
   readonly artifact_id: string | null;
   readonly assumptions: readonly string[];
+  readonly blocker_reason: string | null;
   readonly open_questions: readonly string[];
   readonly plan: readonly string[];
   readonly problem_statement: string;
   readonly risks: readonly string[];
+  readonly status: "ok" | "blocked";
   readonly test_strategy: string;
 }
 
 export interface ImplementerOutput {
   readonly base: string;
+  readonly blocker_reason: string | null;
   readonly branch: string;
   readonly change_summary: ReadonlyArray<{
     readonly change: string;
@@ -33,6 +36,7 @@ export interface ImplementerOutput {
   readonly deviations: readonly string[];
   readonly known_limitations: readonly string[];
   readonly pushed: boolean;
+  readonly status: "ok" | "blocked";
   readonly verification: ReadonlyArray<{
     readonly command: string;
     readonly result: string;
@@ -129,6 +133,13 @@ export type FactoryWorkflowOutcome =
   | {
       readonly outcome: "already_in_progress";
       readonly repo: string;
+      readonly targetId: number;
+    }
+  | {
+      readonly outcome: "blocked";
+      readonly reason: string;
+      readonly repo: string;
+      readonly stage: "analyst" | "implementer";
       readonly targetId: number;
     }
   | {

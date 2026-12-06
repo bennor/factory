@@ -31,7 +31,12 @@ import type {
   ResearcherOutput,
   ReviewerOutput,
 } from "./types.js";
-import { ensureIssueOpen, type IssueRunContext } from "./workflow-guards.js";
+import {
+  ensureIssueOpen,
+  finishAnswer,
+  finishDuplicate,
+  type IssueRunContext,
+} from "./workflow-guards.js";
 
 /**
  * Typed `"use workflow"` station runners combining `ensureIssueOpen`,
@@ -42,6 +47,26 @@ import { ensureIssueOpen, type IssueRunContext } from "./workflow-guards.js";
 export interface FactoryWorkflowContext {
   readonly abortSignal: AbortSignal;
   readonly agent: (name: string, options?: AgentSessionOptions) => AgentSession;
+}
+
+/** Handle non-pipeline triage lanes (`duplicate`, `answer`, `clarify`), or return null to continue. */
+export async function handleTriageLane(
+  ctx: FactoryWorkflowContext,
+  run: IssueRunContext,
+  triage: IssueRunContext["triageStage"]["triage"]
+): Promise<FactoryWorkflowOutcome | null> {
+  "use workflow";
+
+  if (triage.lane === "duplicate") {
+    return await finishDuplicate(run, triage.duplicates);
+  }
+  if (triage.lane === "answer") {
+    return await finishAnswer(run);
+  }
+  if (triage.lane === "clarify") {
+    return await runClarify(ctx, run);
+  }
+  return null;
 }
 
 export async function runClarify(

@@ -168,6 +168,11 @@ export const ANALYST_OUTPUT_SCHEMA = {
       items: { type: "string" },
       type: "array",
     },
+    blocker_reason: {
+      description:
+        "Exact root cause when status is 'blocked' (for example, sandbox checkout unavailable); null when status is 'ok'.",
+      type: ["string", "null"],
+    },
     open_questions: {
       description:
         "External facts the plan could not resolve from the repository; surfaced instead of guessed.",
@@ -192,6 +197,12 @@ export const ANALYST_OUTPUT_SCHEMA = {
       items: { type: "string" },
       type: "array",
     },
+    status: {
+      description:
+        "'ok' when the repository was inspected and a concrete plan was produced; 'blocked' when an environment or access failure prevented inspecting the repo or planning.",
+      enum: ["ok", "blocked"],
+      type: "string",
+    },
     test_strategy: {
       description:
         "What should be tested and how (unit, integration, manual), grounded in the repository's own test setup.",
@@ -199,6 +210,8 @@ export const ANALYST_OUTPUT_SCHEMA = {
     },
   },
   required: [
+    "status",
+    "blocker_reason",
     "problem_statement",
     "approach",
     "plan",
@@ -220,6 +233,11 @@ export const IMPLEMENTER_OUTPUT_SCHEMA = {
       description:
         "The branch the work is based on, normally the repository's default branch.",
       type: "string",
+    },
+    blocker_reason: {
+      description:
+        "Exact root cause when status is 'blocked' (for example, sandbox error, missing checkout, or impossible requirement); null when status is 'ok'.",
+      type: ["string", "null"],
     },
     branch: {
       description: "The feature branch the work was committed and pushed to.",
@@ -254,8 +272,14 @@ export const IMPLEMENTER_OUTPUT_SCHEMA = {
     },
     pushed: {
       description:
-        "Whether the branch was pushed; when false, the failure reason is in known_limitations.",
+        "Whether the branch was pushed; when false, the failure reason is in blocker_reason and known_limitations.",
       type: "boolean",
+    },
+    status: {
+      description:
+        "'ok' when changes were implemented and pushed to the assigned branch; 'blocked' when an environment, sandbox, or unresolvable failure prevented implementation or pushing.",
+      enum: ["ok", "blocked"],
+      type: "string",
     },
     verification: {
       description: "Commands run and what they produced, exactly.",
@@ -275,6 +299,8 @@ export const IMPLEMENTER_OUTPUT_SCHEMA = {
     },
   },
   required: [
+    "status",
+    "blocker_reason",
     "branch",
     "base",
     "pushed",

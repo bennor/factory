@@ -2,8 +2,8 @@ import { defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
 import { runCiFixWorkflow } from "../lib/factory/ci-fix-flow.js";
 import {
+  handleTriageLane,
   runAnalyst,
-  runClarify,
   runImplementer,
   runResearcher,
   runReviewer,
@@ -12,10 +12,10 @@ import { bindTarget } from "../lib/factory/steps/bind-target.js";
 import { cleanupRun } from "../lib/factory/steps/cleanup.js";
 import type { FactoryWorkflowOutcome } from "../lib/factory/types.js";
 import {
-  finishAnswer,
-  finishDuplicate,
+  finishBlocked,
   finishExhausted,
   finishRejected,
+  implementerBlockerReason,
   mapCancelledError,
   pinFeatureBranch,
   recordChangesRequested,
@@ -26,6 +26,11 @@ import {
 } from "../lib/factory/workflow-guards.js";
 
 const MAX_IMPLEMENTER_PASSES = 3;
+
+const isApprovedAtHead = (
+  review: { readonly reviewed_sha: string; readonly verdict: string },
+  headSha: string
+): boolean => review.verdict === "approve" && review.reviewed_sha === headSha;
 
 export default defineWorkflowTool({
   description:
@@ -63,14 +68,9 @@ export default defineWorkflowTool({
       }
 
       const { run, triage } = await startIssueRun(target);
-      if (triage.lane === "duplicate") {
-        return await finishDuplicate(run, triage.duplicates);
-      }
-      if (triage.lane === "answer") {
-        return await finishAnswer(run);
-      }
-      if (triage.lane === "clarify") {
-        return await runClarify(ctx, run);
+      const earlyOutcome = await handleTriageLane(ctx, run, triage);
+      if (earlyOutcome) {
+        return earlyOutcome;
       }
 
       const branch = await pinFeatureBranch(run, triage.type);
@@ -81,6 +81,13 @@ export default defineWorkflowTool({
         ? await runResearcher(ctx, run, packages)
         : null;
       const analyst = await runAnalyst(ctx, run, research, packages);
+      if (analyst.status === "blocked") {
+        return await finishBlocked(
+          run,
+          "analyst",
+          analyst.blocker_reason ?? "Analyst reported an unrecoverable blocker."
+        );
+      }
 
       let priorFindings: readonly string[] = [];
       for (let pass = 1; pass <= MAX_IMPLEMENTER_PASSES; pass += 1) {
@@ -92,6 +99,10 @@ export default defineWorkflowTool({
           pass,
           priorFindings,
         });
+        const implBlocker = implementerBlockerReason(impl);
+        if (implBlocker) {
+          return await finishBlocked(run, "implementer", implBlocker);
+        }
         const diff = await runDiffGate(run, branch, pass);
         if (!diff.ok) {
           priorFindings = diff.violations;
@@ -104,10 +115,7 @@ export default defineWorkflowTool({
           diff,
           impl,
         });
-        if (
-          review.verdict === "approve" &&
-          review.reviewed_sha === diff.headSha
-        ) {
+        if (isApprovedAtHead(review, diff.headSha)) {
           return await runPublishDraftPr(run, {
             analyst,
             branch,

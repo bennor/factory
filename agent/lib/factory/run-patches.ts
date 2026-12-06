@@ -302,3 +302,21 @@ export function exhaustedPatch(findings: readonly string[]): RunRecordPatch {
     status: "exhausted",
   };
 }
+
+export function blockedPatch(
+  stage: "analyst" | "implementer",
+  reason: string
+): RunRecordPatch {
+  const now = nowIso();
+  return {
+    appendEvent: {
+      at: now,
+      detail: `Blocked at ${stage}: ${reason}`,
+      stage,
+    },
+    completedAt: now,
+    error: reason,
+    stage: "done",
+    status: "failed",
+  };
+}

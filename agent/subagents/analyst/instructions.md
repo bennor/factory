@@ -25,6 +25,8 @@ Plan and write acceptance criteria strictly within what downstream stations can 
 
 ## Produce
 
+- **status**: `"ok"` when you inspected the repository and produced a concrete plan; `"blocked"` when an environment, sandbox, or access failure prevented you from inspecting the checkout or producing a valid plan (so the workflow bails early instead of running implementer).
+- **blocker_reason**: exact root cause when `status` is `"blocked"`, or `null` when `"ok"`.
 - **problem_statement**: what is actually wrong or wanted, in precise terms; restate the request as an engineering problem
 - **approach**: the chosen solution strategy, and briefly the main alternative you rejected and why
 - **plan**: ordered, concrete steps, each independently verifiable. Prefer the smallest change that fully solves the problem.

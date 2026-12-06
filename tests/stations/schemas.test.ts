@@ -68,11 +68,13 @@ const SAMPLES: Record<string, JsonObject> = {
       "Guard the null session before reading its user; rejected a retry wrapper.",
     artifact_id: null,
     assumptions: ["The session store is unchanged."],
+    blocker_reason: null,
     open_questions: [],
     plan: ["Add the null guard in createSession.", "Add a regression test."],
     problem_statement:
       "createSession dereferences a null session after the deploy.",
     risks: ["Other callers may rely on the thrown error."],
+    status: "ok",
     test_strategy: "Unit test createSession with a null store result.",
   },
   CLASSIFIER_OUTPUT_SCHEMA: {
@@ -87,6 +89,7 @@ const SAMPLES: Record<string, JsonObject> = {
   },
   IMPLEMENTER_OUTPUT_SCHEMA: {
     base: "main",
+    blocker_reason: null,
     branch: "factory/bug-login-500",
     change_summary: [
       { change: "Guard the null session.", path: "src/auth/session.ts" },
@@ -94,6 +97,7 @@ const SAMPLES: Record<string, JsonObject> = {
     deviations: [],
     known_limitations: ["No integration test for the SSO path."],
     pushed: true,
+    status: "ok",
     verification: [{ command: "pnpm test", result: "pass: 212 tests" }],
   },
   RESEARCHER_OUTPUT_SCHEMA: {
@@ -152,13 +156,17 @@ const sampleFor = (name: string): JsonObject => {
  * a schema that loses one fails instead of losing its test with it.
  */
 const VOCABULARIES: Record<string, Record<string, readonly string[]>> = {
-  ANALYST_OUTPUT_SCHEMA: {},
+  ANALYST_OUTPUT_SCHEMA: {
+    status: ["ok", "blocked"],
+  },
   CLASSIFIER_OUTPUT_SCHEMA: {
     complexity: ["trivial", "small", "medium", "large"],
     priority: ["critical", "high", "medium", "low"],
     type: ["bug", "feature", "refactor", "question", "chore", "security"],
   },
-  IMPLEMENTER_OUTPUT_SCHEMA: {},
+  IMPLEMENTER_OUTPUT_SCHEMA: {
+    status: ["ok", "blocked"],
+  },
   RESEARCHER_OUTPUT_SCHEMA: {
     "findings.0.confidence": ["high", "medium", "low"],
   },

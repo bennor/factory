@@ -1,5 +1,6 @@
 import type { PackageLookupReport } from "./packages.js";
 import {
+  blockedPatch,
   changesRequestedPatch,
   completedPatch,
   diffGatePatch,
@@ -283,6 +284,43 @@ export async function finishExhausted(
     findings,
     outcome: "exhausted",
     repo: run.repo,
+    targetId: run.issueNumber,
+  };
+}
+
+export function implementerBlockerReason(
+  impl: ImplementerOutput
+): string | null {
+  if (impl.status === "blocked") {
+    return (
+      impl.blocker_reason ??
+      (impl.known_limitations.join("; ") ||
+        "Implementer reported an unrecoverable blocker.")
+    );
+  }
+  if (!impl.pushed && impl.change_summary.length === 0) {
+    return (
+      impl.blocker_reason ??
+      (impl.known_limitations.join("; ") ||
+        "Implementer could not push changes.")
+    );
+  }
+  return null;
+}
+
+export async function finishBlocked(
+  run: IssueRunContext,
+  stage: "analyst" | "implementer",
+  reason: string
+): Promise<FactoryWorkflowOutcome> {
+  "use workflow";
+
+  await recordRunUpdate(run.runId, blockedPatch(stage, reason));
+  return {
+    outcome: "blocked",
+    reason,
+    repo: run.repo,
+    stage,
     targetId: run.issueNumber,
   };
 }

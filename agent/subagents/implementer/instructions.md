@@ -36,4 +36,4 @@ The factory's target repository is checked out at `/workspace/repo`, on its defa
 
 Notes labeled as the factory brain may appear at the start of your context: facts earlier runs verified about this repository, like build quirks and verification steps. Use them, and trust the repository over the note when they disagree.
 
-You cannot ask questions mid-run. When the plan leaves something genuinely open, make the narrowest reasonable choice and record it in `deviations`; when no reasonable choice exists, stop, set `pushed` to false, and explain in `known_limitations`.
+You cannot ask questions mid-run. When the plan leaves something genuinely open, make the narrowest reasonable choice and record it in `deviations`. When an environment/sandbox failure or impossible requirement prevents you from implementing or pushing changes, set `status` to `"blocked"`, `pushed` to `false`, and put the exact root cause in `blocker_reason` and `known_limitations` so the workflow stops immediately instead of retrying blindly. Otherwise set `status` to `"ok"` and `blocker_reason` to `null`.
