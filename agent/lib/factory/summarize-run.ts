@@ -13,6 +13,10 @@ import type {
  */
 
 const SUMMARY_TIMEOUT_MS = 8000;
+const MIN_SUMMARY_CHARS = 24;
+const SENTENCE_END = /[.!?]$/;
+const STRAY_BACKTICKS = /`/g;
+const WHITESPACE = /\s+/g;
 
 export interface StepSummaryInput {
   readonly key: string;
@@ -126,15 +130,29 @@ export async function generateStepSummary(
   try {
     const result = await generateText({
       abortSignal: AbortSignal.timeout(SUMMARY_TIMEOUT_MS),
-      maxOutputTokens: 150,
+      maxOutputTokens: 1024,
       model: MODELS.summary,
       prompt: input.payload,
+      providerOptions: {
+        google: {
+          thinkingConfig: {
+            thinkingBudget: 0,
+          },
+        },
+      },
       system:
-        "You summarize a single station's output from an automated software factory run. Write one concise paragraph (2 to 3 plain sentences) capturing what this station concluded, changed, verified, or flagged as blocking. Plain text only — no headings, no bullet points, no markdown, no station name prefix.",
+        "You summarize a single station's output from an automated software factory run. Write one concise paragraph (2 to 3 plain sentences) capturing what this station concluded, changed, verified, or flagged as blocking. Plain text only — no headings, no bullet points, no markdown, no backticks, no station name prefix.",
       temperature: 0.1,
     });
-    const text = result.text.replace(/\s+/g, " ").trim();
-    if (!text) {
+    const text = result.text
+      .replace(STRAY_BACKTICKS, "")
+      .replace(WHITESPACE, " ")
+      .trim();
+    if (
+      text.length < MIN_SUMMARY_CHARS ||
+      result.finishReason === "length" ||
+      !SENTENCE_END.test(text)
+    ) {
       return null;
     }
     return {
