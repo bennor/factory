@@ -11,29 +11,42 @@ A security-hardened, multi-repo software factory and Passport-gated operational 
 
 ## Workflow
 
+### High-level flow
+
+```mermaid
+flowchart LR
+    Trigger["GitHub Webhook<br/>factory label · @mention · red CI"]
+    Root["Root Dispatcher<br/>No sandbox · no shell"]
+    WF["Deterministic Workflow<br/>factory ('use workflow')"]
+    PR["Signed Draft PR<br/>Screenshots · Evidence JSON"]
+    UI["Passport Dashboard<br/>Runs · Step summaries · Previews"]
+
+    Trigger --> Root --> WF
+    WF --> PR
+    WF --> UI
+```
+
+### Inside the deterministic workflow (`mode: "issue"`)
+
 ```mermaid
 flowchart TD
-    Trigger["GitHub Webhook<br/>factory label / @mention / red CI on factory/*"]
-    Root["Root Dispatcher (no sandbox, no shell)"]
-    WF["Deterministic Workflow: factory ('use workflow')"]
-    Trigger --> Root --> WF
+    Bind["1. bindTarget (allowlist · lock · branch pin)"]
+    Triage["2. runIssueTriage (REST + thread Q&A · decide())"]
+    Bind --> Triage
 
-    WF --> Bind["1. bindTarget (allowlist · stamped target · Blob lock · branch pin)"]
-    Bind --> Triage["2. runIssueTriage (REST + thread Q&A + openai/gpt-6-luna-decisions)"]
-    Triage -->|"clarify (< 2 rounds)"| Cls["classifier -> single reply on issue"]
-    Triage -->|"duplicate / answer"| Stop["Report outcome and stop"]
-    Triage -->|"pipeline"| OptRes["3. researcher (optional)"]
-    OptRes --> Analyst["4. analyst (read-only · openai/gpt-6.1-terra-fast)"]
-    Analyst --> Impl["5a. implementer (google/gemini-4-neon · signed push to pinned branch)"]
-    Impl --> Gate["5b. verifyPushedDiff (SHA · caps · protected paths · secret scan)"]
+    Triage -->|"duplicate / answer"| Done["Cleanup and stop"]
+    Triage -->|"clarify (< 2 rounds)"| Cls["classifier -> single reply on issue"] --> Done
+    Triage -->|"pipeline"| Prep["3. Optional lookupRepoPackages (48h npm check) -> Optional researcher"]
+    Prep --> Analyst["4. analyst (read-only · plan + sandbox-verifiable criteria)"]
+    Analyst --> Impl["5a. implementer (google/gemini-4-neon · signed push)"]
+    Impl --> Gate["5b. verifyPushedDiff (SHA · caps · protected paths · secrets)"]
     Gate -->|"violations & pass < 3"| Impl
-    Gate -->|"pass"| Rev["5c. reviewer (read-only · openai/gpt-6.1-sol-fast · Chromium screenshots)"]
+    Gate -->|"pass"| Rev["5c. reviewer (openai/gpt-6.1-sol-fast · localhost Chromium)"]
     Rev -->|"request_changes & pass < 3"| Impl
-    Rev -->|"approve & SHA match"| Pub["6. publishDraftPr (draft: true · inline screenshots · evidence JSON)"]
-    Pub --> Clean["7. finally: release lock · clear pin · retire session"]
-    Cls --> Clean
-    Stop --> Clean
+    Rev -->|"approve & SHA match"| Pub["6. publishDraftPr (draft: true)"] --> Done
 ```
+
+See [`docs/architecture/workflow.md`](docs/architecture/workflow.md) for the full observability topology, issue-close cancellation guards, and the `ci_fix` pipeline.
 
 ## Security posture
 
