@@ -16,7 +16,7 @@ import { ALLOWED_REPO_LIST } from "../../../agent/lib/repos.js";
 const MOCK_RUNS: readonly RunRecord[] = [
   {
     baseBranch: "main",
-    branch: "factory/feat-1-extra-repayments",
+    branch: "factory/feat-1-billing-email",
     checks: {
       failed: 0,
       items: [
@@ -25,14 +25,14 @@ const MOCK_RUNS: readonly RunRecord[] = [
           note: null,
           outcome: "passed",
           running: false,
-          url: "https://github.com/bennor/banking-demo-app/actions",
+          url: "https://github.com/acme/portal/actions",
         },
         {
           name: "vitest",
           note: "6 tests passed",
           outcome: "passed",
           running: false,
-          url: "https://github.com/bennor/banking-demo-app/actions",
+          url: "https://github.com/acme/portal/actions",
         },
       ],
       passed: 2,
@@ -68,38 +68,37 @@ const MOCK_RUNS: readonly RunRecord[] = [
     ],
     id: "wrun_01JEXAMPLE0000000001",
     issueNumber: 1,
-    issueTitle: "Add extra monthly repayment field to repayment calculator",
-    issueUrl: "https://github.com/bennor/banking-demo-app/issues/1",
+    issueTitle: "Add billing email field to account settings",
+    issueUrl: "https://github.com/acme/portal/issues/1",
     mode: "issue",
     passes: 1,
     pr: {
       draft: true,
       number: 2,
       state: "open",
-      title: "Add extra monthly repayment field to repayment calculator",
-      url: "https://github.com/bennor/banking-demo-app/pull/2",
+      title: "Add billing email field to account settings",
+      url: "https://github.com/acme/portal/pull/2",
     },
     previews: [
       {
         inspectorUrl:
-          "https://vercel.com/vercel-internal-playground/banking-demo-app",
+          "https://vercel.com/vercel-internal-playground/acme-portal",
         name: "Preview",
         state: "ready",
-        url: "https://banking-demo-app.playground-vercel.tools/calculators/repayments",
+        url: "https://acme-portal.playground-vercel.tools/settings/billing",
       },
     ],
-    repo: "bennor/banking-demo-app",
+    repo: "acme/portal",
     review: {
       blockingFindings: [],
       criteriaResults: [
         {
-          criterion:
-            "Extra monthly repayment defaults to 0 and reduces interest",
+          criterion: "Billing email defaults to empty and persists on save",
           evidence: "Verified via vitest and localhost Chromium render.",
           pass: true,
         },
         {
-          criterion: "Negative extra repayments fail cleanly with validation",
+          criterion: "Invalid email addresses fail cleanly with validation",
           evidence: "Unit test asserts RangeError and inline message.",
           pass: true,
         },

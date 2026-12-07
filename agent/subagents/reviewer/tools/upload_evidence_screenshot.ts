@@ -36,15 +36,13 @@ export default defineTool({
       .min(5)
       .max(200)
       .describe(
-        "Absolute path to the PNG screenshot inside /tmp or /workspace (e.g. /tmp/calculator.png)."
+        "Absolute path to the PNG screenshot inside /tmp or /workspace (e.g. /tmp/dashboard.png)."
       ),
     route: z
       .string()
       .min(1)
       .max(120)
-      .describe(
-        "The URL route or path captured (e.g. '/calculators/repayments')."
-      ),
+      .describe("The URL route or path captured (e.g. '/settings/billing')."),
   }),
   outputSchema: z.object({
     caption: z.string(),

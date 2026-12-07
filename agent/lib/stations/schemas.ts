@@ -360,8 +360,7 @@ export const REVIEWER_OUTPUT_SCHEMA = {
             type: "string",
           },
           route: {
-            description:
-              "Route or path inspected (e.g. '/calculators/repayments').",
+            description: "Route or path inspected (e.g. '/settings/billing').",
             type: "string",
           },
           url: {

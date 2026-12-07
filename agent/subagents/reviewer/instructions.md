@@ -11,7 +11,7 @@ The repository is checked out at `/workspace/repo` on its default branch. Begin 
 Whenever the diff touches rendered UI, templates, pages, styles, or user-visible flows, verify the live running app inside your sandbox (your sandbox runs offline under `deny-all` egress, so localhost works without external network access):
 
 1. Start the local dev server in the background (for example `cd /workspace/repo && pnpm dev > /tmp/dev.log 2>&1 &`) and poll `curl -sf http://127.0.0.1:3000` until it responds.
-2. Open each affected route with `browser__open` (e.g. `http://127.0.0.1:3000/calculators/repayments`), inspect the rendered DOM with `browser__snapshot`, and exercise any interactive controls needed to prove the acceptance criteria.
+2. Open each affected route with `browser__open` (e.g. `http://127.0.0.1:3000/settings/billing`), inspect the rendered DOM with `browser__snapshot`, and exercise any interactive controls needed to prove the acceptance criteria.
 3. Capture a crisp PNG screenshot with `browser__screenshot` saved to `/tmp/<name>.png`.
 4. Call `upload_evidence_screenshot` with `{ path: "/tmp/<name>.png", route, caption }` and include every returned `{ url, caption, route }` entry in your `screenshots` output array.
 5. Stop the background dev server when finished. If the change has no visual UI impact, return an empty `screenshots` array.

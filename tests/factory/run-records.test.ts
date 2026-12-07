@@ -35,26 +35,26 @@ describe("run-record and run-store", () => {
   test("creates, patches, reads, and lists run records newest first", async () => {
     const first = newRunRecord({
       baseBranch: "main",
-      branch: "factory/feat-1-repayment",
+      branch: "factory/feat-1-billing-email",
       id: "wrun_01JTESTFIRST000001",
       issueNumber: 1,
-      issueTitle: "Add extra repayment calculator field",
+      issueTitle: "Add billing email settings field",
       mode: "issue",
       now: "2026-12-06T01:00:00.000Z",
-      repo: "bennor/banking-demo-app",
+      repo: "acme/portal",
       runUrl:
         "https://vercel.com/vercel-internal-playground/bennor-factory/observability/agent-runs/wrun_01JTESTFIRST000001",
       sessionId: "wrun_01JTESTFIRST000001",
     });
     const second = newRunRecord({
       baseBranch: "main",
-      branch: "factory/fix-2-rate",
+      branch: "factory/fix-2-pagination",
       id: "wrun_01JTESTSECOND00002",
       issueNumber: 2,
-      issueTitle: "Fix comparison rate rounding",
+      issueTitle: "Fix pagination offset rounding",
       mode: "issue",
       now: "2026-12-06T02:00:00.000Z",
-      repo: "bennor/banking-demo-app",
+      repo: "acme/portal",
       runUrl: null,
       sessionId: "wrun_01JTESTSECOND00002",
     });
@@ -82,13 +82,13 @@ describe("run-record and run-store", () => {
   test("indexes root session to run id and upserts child station runs", async () => {
     const run = newRunRecord({
       baseBranch: "main",
-      branch: "factory/feat-1-repayment",
+      branch: "factory/feat-1-billing-email",
       id: "wrun_01JWORKFLOW00000001",
       issueNumber: 1,
-      issueTitle: "Add extra repayment calculator field",
+      issueTitle: "Add billing email settings field",
       mode: "issue",
       now: "2026-12-06T01:00:00.000Z",
-      repo: "bennor/banking-demo-app",
+      repo: "acme/portal",
       runUrl: null,
       sessionId: "wrun_01JROOTSESSION00001",
     });
@@ -227,27 +227,27 @@ describe("run-links", () => {
     const preview = previewFrom(
       firstPicked as NonNullable<typeof firstPicked>,
       {
-        environment_url: "https://banking-demo-app-git-feat.vercel.app",
+        environment_url: "https://acme-portal-git-feat.vercel.app",
         log_url:
-          "https://vercel.com/vercel-internal-playground/banking-demo-app/123",
+          "https://vercel.com/vercel-internal-playground/acme-portal/123",
         state: "success",
       }
     );
     expect(preview.state).toBe("ready");
-    expect(preview.url).toBe("https://banking-demo-app-git-feat.vercel.app");
+    expect(preview.url).toBe("https://acme-portal-git-feat.vercel.app");
     expect(safeUrl("javascript:alert(1)")).toBeNull();
 
     const summary = summariseChecks(
       [
         {
           conclusion: "success",
-          html_url: "https://github.com/bennor/banking-demo-app/actions/runs/1",
+          html_url: "https://github.com/acme/portal/actions/runs/1",
           name: "typecheck",
           status: "completed",
         },
         {
           conclusion: "failure",
-          html_url: "https://github.com/bennor/banking-demo-app/actions/runs/2",
+          html_url: "https://github.com/acme/portal/actions/runs/2",
           name: "vitest",
           output: { title: "1 test failed" },
           status: "completed",
@@ -271,10 +271,10 @@ describe("run-links", () => {
         projects: [
           {
             inspectorUrl:
-              "https://vercel.com/vercel-internal-playground/banking-demo-app/Fm59",
-            name: "banking-demo-app",
+              "https://vercel.com/vercel-internal-playground/acme-portal/Fm59",
+            name: "acme-portal",
             nextCommitStatus: "DEPLOYED",
-            previewUrl: "banking-demo-app-git-feat.playground-vercel.tools",
+            previewUrl: "acme-portal-git-feat.playground-vercel.tools",
           },
         ],
       })
@@ -282,17 +282,17 @@ describe("run-links", () => {
     const fromComment = parseVercelPreviewComments([
       {
         authorLogin: "vercel[bot]",
-        body: `[vc]: #sig:${encoded}\n[Preview](https://banking-demo-app-git-feat.playground-vercel.tools)`,
+        body: `[vc]: #sig:${encoded}\n[Preview](https://acme-portal-git-feat.playground-vercel.tools)`,
         isBot: true,
       },
     ]);
     expect(fromComment).toEqual([
       {
         inspectorUrl:
-          "https://vercel.com/vercel-internal-playground/banking-demo-app/Fm59",
-        name: "Preview – banking-demo-app",
+          "https://vercel.com/vercel-internal-playground/acme-portal/Fm59",
+        name: "Preview – acme-portal",
         state: "ready",
-        url: "https://banking-demo-app-git-feat.playground-vercel.tools",
+        url: "https://acme-portal-git-feat.playground-vercel.tools",
       },
     ]);
 
@@ -302,13 +302,13 @@ describe("run-links", () => {
         description: "Deployment has completed",
         state: "success",
         target_url:
-          "https://vercel.com/vercel-internal-playground/banking-demo-app/Fm59",
+          "https://vercel.com/vercel-internal-playground/acme-portal/Fm59",
       },
     ]);
     expect(fromStatus[0]).toMatchObject({
       name: "Vercel",
       state: "ready",
-      url: "https://vercel.com/vercel-internal-playground/banking-demo-app/Fm59",
+      url: "https://vercel.com/vercel-internal-playground/acme-portal/Fm59",
     });
   });
 });

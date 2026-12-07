@@ -30,20 +30,20 @@ describe("screenshot evidence validation", () => {
     }));
     const result = await uploadScreenshotEvidence(
       {
-        caption: "Updated repayment calculator",
-        path: "/tmp/repayments.png",
+        caption: "Updated billing settings",
+        path: "/tmp/billing.png",
         rootSessionId: "sess_123",
-        route: "/calculators/repayments",
+        route: "/settings/billing",
         sandbox: { readBinaryFile: async () => VALID_PNG },
       },
       { putBlob }
     );
 
     expect(putBlob).toHaveBeenCalledTimes(1);
-    expect(result.caption).toBe("Updated repayment calculator");
-    expect(result.route).toBe("/calculators/repayments");
+    expect(result.caption).toBe("Updated billing settings");
+    expect(result.route).toBe("/settings/billing");
     expect(result.url).toMatch(
-      /^https:\/\/blob\.vercel-storage\.com\/evidence\/sess_123\/calculators-repayments-[0-9a-f]{12}\.png$/
+      /^https:\/\/blob\.vercel-storage\.com\/evidence\/sess_123\/settings-billing-[0-9a-f]{12}\.png$/
     );
   });
 

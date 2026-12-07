@@ -107,8 +107,8 @@ describe("server-side diff gate (evaluateDiff)", () => {
         {
           additions: 10,
           deletions: 2,
-          filename: "src/calculator.ts",
-          patch: "+export const rate = 5.99;",
+          filename: "src/settings.ts",
+          patch: "+export const pageSize = 25;",
           status: "modified",
         },
       ],
@@ -232,9 +232,9 @@ describe("session-scoped artifacts and PR body rendering", () => {
     );
     const body = renderPullRequestBody({
       analyst: {
-        acceptance_criteria: ["Shows monthly repayment"],
+        acceptance_criteria: ["Shows billing summary"],
         affected_surface: ["app/page.tsx"],
-        approach: "Update calculator",
+        approach: "Update settings",
         artifact_id: null,
         assumptions: [],
         blocker_reason: null,
@@ -255,7 +255,7 @@ describe("session-scoped artifacts and PR body rendering", () => {
       implementer: {
         base: "main",
         blocker_reason: null,
-        branch: "factory/bug-5-calc",
+        branch: "factory/bug-5-settings",
         change_summary: [{ change: "Added label", path: "app/page.tsx" }],
         deviations: [],
         known_limitations: [],
@@ -265,7 +265,7 @@ describe("session-scoped artifacts and PR body rendering", () => {
       },
       issueNumber: 5,
       manifest: {
-        branch: "factory/bug-5-calc",
+        branch: "factory/bug-5-settings",
         diffGate: { filesChanged: 1, linesChanged: 12, passed: true },
         issueNumber: 5,
         models: {
@@ -277,9 +277,9 @@ describe("session-scoped artifacts and PR body rendering", () => {
         schema: "factory-evidence-v1",
         screenshots: [
           {
-            caption: "Calculator updated",
-            route: "/calculators/repayments",
-            url: "https://blob.example/calc.png",
+            caption: "Settings updated",
+            route: "/settings/billing",
+            url: "https://blob.example/settings.png",
           },
         ],
         sessionId: "sess_root",
@@ -290,7 +290,7 @@ describe("session-scoped artifacts and PR body rendering", () => {
         blocking_findings: [],
         criteria_results: [
           {
-            criterion: "Shows monthly repayment",
+            criterion: "Shows billing summary",
             evidence: "Verified in screenshot",
             pass: true,
           },
@@ -298,9 +298,9 @@ describe("session-scoped artifacts and PR body rendering", () => {
         reviewed_sha: "b".repeat(40),
         screenshots: [
           {
-            caption: "Calculator updated",
-            route: "/calculators/repayments",
-            url: "https://blob.example/calc.png",
+            caption: "Settings updated",
+            route: "/settings/billing",
+            url: "https://blob.example/settings.png",
           },
         ],
         suggestions: [],
@@ -310,7 +310,7 @@ describe("session-scoped artifacts and PR body rendering", () => {
     });
     expect(body).toContain("`@everyone`");
     expect(body).toContain(
-      "![Calculator updated](https://blob.example/calc.png)"
+      "![Settings updated](https://blob.example/settings.png)"
     );
     expect(body).toContain('"schema": "factory-evidence-v1"');
     expect(body).toContain("Closes #5");
